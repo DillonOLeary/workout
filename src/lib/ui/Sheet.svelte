@@ -3,7 +3,7 @@
 	import { fade, fly } from 'svelte/transition';
 
 	/**
-	 * Bottom, ink border, × and tap-out. Four exist: Programme and Sign-in on Plan, Log-after, the floor's session map. A sheet never opens a sheet. Esc closes it.
+	 * Bottom, ink border, × and tap-out, drawn on <body> so it covers the tab bar. Four exist: Programme and Sign-in on Plan, Log-after, the floor's session map. A sheet never opens a sheet. Esc closes it.
 	 * `foot` pins a footer under a body that scrolls on its own, and the sheet stands at 88% whatever the body holds (Log-after).
 	 */
 	let { open, title, onclose, children, foot }: { open: boolean; title: string; onclose: () => void; children: Snippet; foot?: Snippet } = $props();
@@ -13,25 +13,36 @@
 	function onkey(e: KeyboardEvent) {
 		if (open && e.key === 'Escape') { e.preventDefault(); onclose(); }
 	}
+	/* iOS Safari ranks a fixed scrim inside the tabs' scrolling <main> below the tab bar, whatever its z-index, and the bar swallows the foot's taps; on <body> it covers the bar. The host stays put (Svelte's teardown walks siblings from it) and the action removes the moved node itself. */
+	function toBody(node: HTMLElement) {
+		document.body.appendChild(node);
+		return { destroy: () => node.remove() };
+	}
 </script>
 
 <svelte:window onkeydown={onkey} />
 
-{#if open}
-	<div class="scrim" transition:fade={{ duration: ms(180) }}>
-		<button type="button" class="out" aria-label="Close" onclick={onclose}></button>
-		<div class="sheet" class:footed={!!foot} role="dialog" aria-modal="true" aria-label={title} transition:fly={{ y: 80, duration: ms(320), easing: (t) => 1 - Math.pow(1 - t, 4) }}>
-			<div class="head">
-				<span class="title">{title}</span>
-				<button type="button" class="x" onclick={onclose} aria-label="Close">×</button>
+<div class="host">
+	<div use:toBody>
+		{#if open}
+			<div class="scrim" transition:fade={{ duration: ms(180) }}>
+				<button type="button" class="out" aria-label="Close" onclick={onclose}></button>
+				<div class="sheet" class:footed={!!foot} role="dialog" aria-modal="true" aria-label={title} transition:fly={{ y: 80, duration: ms(320), easing: (t) => 1 - Math.pow(1 - t, 4) }}>
+					<div class="head">
+						<span class="title">{title}</span>
+						<button type="button" class="x" onclick={onclose} aria-label="Close">×</button>
+					</div>
+					<div class="body">{@render children()}</div>
+					{#if foot}<div class="foot">{@render foot()}</div>{/if}
+				</div>
 			</div>
-			<div class="body">{@render children()}</div>
-			{#if foot}<div class="foot">{@render foot()}</div>{/if}
-		</div>
+		{/if}
 	</div>
-{/if}
+</div>
 
 <style>
+	/* no box, so the empty host takes no gap in a flex column */
+	.host { display: contents; }
 	.scrim { position: fixed; inset: 0; z-index: 70; background: rgba(26, 25, 21, 0.4); display: flex; flex-direction: column; justify-content: flex-end; }
 	.out { position: absolute; inset: 0; background: none; border: 0; padding: 0; cursor: pointer; }
 	/* the sheet scrolls itself and stops at a share of the scrim — not of svh, which an older iPhone ignores, leaving the sheet to grow past the screen with nothing to scroll */

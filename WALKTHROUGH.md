@@ -1067,7 +1067,12 @@ another; the patterns worth studying:
   from the cabin site: on mobile the document itself never scrolls (html/body
   `overflow: hidden`), only an inner `<main>` does, and the tab bar is a plain
   flex child at the bottom — `position: fixed` bars slide when mobile browsers
-  collapse their toolbars; an in-flow bar in a locked frame cannot.
+  collapse their toolbars; an in-flow bar in a locked frame cannot. The
+  cost: iOS Safari draws a `position: fixed` child of that scrolling `<main>`
+  under the bar whatever its z-index, so a sheet's foot (Log it) sat behind
+  the tabs and the bar took the taps. `Sheet` moves its scrim to `<body>`
+  with a small action and leaves a box-less host in place for Svelte's
+  teardown; desktop Chromium never showed it.
 
 ### The floor without a ⋯ (history — superseded by v3 below)
 
