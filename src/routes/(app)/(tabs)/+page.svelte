@@ -6,10 +6,10 @@
 	import LogAfter from '$lib/today/LogAfter.svelte';
 	import { Caption, Card, Cell, Note, Primary, Row, Title } from '$lib/ui';
 	import { dayMarks, groupLabel, dealCaption, disciplineLabel, levelName, weekLine } from '$lib/domain/labels';
-	import { CLASS_MINUTES, classKeys, cycleDisciplines, disciplineOf, levelsOf, routineKeys, routineTitle, type Discipline } from '$lib/domain/plan';
+	import { classKeys, cycleDisciplines, disciplineOf, levelsOf, routineKeys, routineTitle, type Discipline } from '$lib/domain/plan';
 	import { projectSessions, sessionEntries, sessionSummaryOf, weekStrip, type DayCell } from '$lib/domain/projections';
-	import { dealByGroup, queue, roundsFor, weekProgress, weekTally } from '$lib/domain/week';
-	import { estimateMinutes, loggedOutside, positionLabel, routineExercises, sessionProgress, sessionSteps, stepName } from '$lib/domain/steps';
+	import { dealByGroup, queue, roundsFor, tuckedAway, weekProgress, weekTally } from '$lib/domain/week';
+	import { loggedOutside, positionLabel, routineExercises, sessionProgress, sessionSteps, stepName, workoutMinutes } from '$lib/domain/steps';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -24,7 +24,10 @@
 
 	// the deal by practice: one card for the routine picked — the deal's first until you pick — and every practice under it, to start or to log
 	let deck = $derived(queue(data.events, plan, now));
-	let rows = $derived(dealByGroup(deck, plan));
+	let tucked = $derived(tuckedAway(data.events, plan, now));
+	let rows = $derived(dealByGroup(deck, plan, tucked));
+	// everything not in the week's list, in one place: what you rarely do, and what is switched off in Plan
+	let others = $derived([...new Set([...rows.filter((r) => !r.on).flatMap((r) => r.keys), ...tucked])]);
 	let classes = $derived(classKeys(plan));
 	let picked = $state<string | null>(null);
 	let sel = $derived(picked ?? deck[0]?.workout.routine ?? null);
@@ -57,24 +60,24 @@
 		const w = weekOf(d);
 		return `${w ? w.title : d ? groupLabel(d) : ''} · ${weekText(d)}`;
 	};
-	// the card says how big, not what is in it: the floor walks the list
+	// how big it is; what it is comes from the routine's own line
 	const metaFor = (k: string) => {
-		if (classes.includes(k)) return `Class · ~${CLASS_MINUTES} min`;
+		if (classes.includes(k)) return `Class · ~${workoutMinutes(plan, { routine: k })} min`;
 		const w = workoutOf(k);
 		const n = routineExercises(plan, w).length;
 		const levels = levelsOf(plan, k);
-		const mins = deck.find((c) => c.workout.routine === k)?.minutes ?? estimateMinutes(sessionSteps(plan, w));
+		const mins = workoutMinutes(plan, w);
 		return [levels && w.rounds ? levelName(levels, w.rounds) : null, `~${mins} min`, `${n} ${n === 1 ? 'exercise' : 'exercises'}`].filter(Boolean).join(' · ');
 	};
-	// why the deal offers it, else what the routine is
-	const whyFor = (k: string) => deck.find((c) => c.workout.routine === k)?.why ?? plan.routineInfo[k]?.desc ?? '';
-	let pickable = $derived(rows.flatMap((r) => r.keys));
+	const descFor = (k: string) => plan.routineInfo[k]?.desc ?? '';
+	const whyFor = (k: string) => deck.find((c) => c.workout.routine === k)?.why;
+	let pickable = $derived([...new Set([...rows.flatMap((r) => r.keys), ...others])]);
 	let selRounds = $derived(sel ? roundsOf(sel) : undefined);
 	let selWorkout = $derived(sel ? workoutOf(sel) : null);
 	let selIsClass = $derived(!!sel && classes.includes(sel));
-	// a group shows its head; the rest of its routines one tap away
+	// a group shows its head; the rest one tap away, each with what it is
 	let opened = $state<string[]>([]);
-	let showOff = $state(false);
+	let showOthers = $state(false);
 	const toggleGroup = (d: string) => (opened = opened.includes(d) ? opened.filter((x) => x !== d) : [...opened, d]);
 	// the tabs scroll their own pane, not the window: bring the page's head into view and the card is under it
 	let headEl = $state<HTMLElement>();
@@ -178,8 +181,8 @@
 					<div class="layer" class:shown={k === sel} aria-hidden={k !== sel}>
 						<Caption>{captionFor(k)}</Caption>
 						<Title>{routineTitle(plan, k) ?? k}</Title>
-						<Note>{metaFor(k)}</Note>
-						<Note size="sm">{whyFor(k)}</Note>
+						<Note>{descFor(k)}</Note>
+						<Note size="sm">{metaFor(k)}{whyFor(k) ? ` · ${whyFor(k)}` : ''}</Note>
 					</div>
 				{/each}
 			</div>
@@ -209,9 +212,9 @@
 	<div class="week">
 		<Caption>The week · tap to start or log</Caption>
 		{#each rows.filter((g) => g.on) as g (g.week)}{@render practice(g)}{/each}
-		{#if rows.some((g) => !g.on)}
-			<Row label="Switched off in Plan" right={showOff ? 'fewer ▴' : `${rows.filter((g) => !g.on).reduce((n, g) => n + g.keys.length, 0)} more ▾`} onclick={() => (showOff = !showOff)} expanded={showOff} />
-			{#if showOff}{#each rows.filter((g) => !g.on) as g (g.week)}{@render practice(g)}{/each}{/if}
+		{#if others.length}
+			<Row label="Something else" right={showOthers ? 'close ▴' : `${others.length} more ▾`} onclick={() => (showOthers = !showOthers)} expanded={showOthers} />
+			{#if showOthers}{@render options(others)}{/if}
 		{/if}
 	</div>
 {/if}
@@ -223,23 +226,29 @@
 <!-- one practice of the week: its head routine to tap, the rest of its routines one tap further -->
 {#snippet practice(g: (typeof rows)[number])}
 	{@const head = g.head?.workout.routine ?? g.keys[0]}
-	{@const open = opened.includes(g.week) || !g.on}
+	{@const open = opened.includes(g.week)}
 	<div class="prac" class:on={!!sel && g.keys.includes(sel)}>
 		<button type="button" class="pmain" onclick={() => pick(head)}>
-			<span class="pname">{g.on ? cycleTitle(g.week) : groupLabel(g.disciplines[0])}</span>
+			<span class="pname">{cycleTitle(g.week)}</span>
 			<span class="psub">{routineTitle(plan, head)} · {weekText(g.disciplines[0])}</span>
 		</button>
-		{#if g.keys.length > 1 && g.on}
-			<button type="button" class="pmore" aria-expanded={open} onclick={() => toggleGroup(g.week)}>{open ? 'less ▴' : `+${g.keys.length - 1} ▾`}</button>
+		{#if g.keys.length > 1}
+			<button type="button" class="pmore" aria-expanded={open} onclick={() => toggleGroup(g.week)}>{open ? 'close ▴' : `${g.keys.length - 1} more ▾`}</button>
 		{/if}
 	</div>
-	{#if open && g.keys.length > 1}
-		<div class="chips pchips">
-			{#each g.keys as k (k)}
-				<button type="button" class="chip" class:on={sel === k} aria-pressed={sel === k} onclick={() => pick(k)}>{routineTitle(plan, k)}</button>
-			{/each}
-		</div>
-	{/if}
+	{#if open && g.keys.length > 1}{@render options(g.keys)}{/if}
+{/snippet}
+
+<!-- things to pick, each named and said in a line -->
+{#snippet options(keys: string[])}
+	<div class="opts">
+		{#each keys as k (k)}
+			<button type="button" class="opt" class:on={sel === k} aria-pressed={sel === k} onclick={() => pick(k)}>
+				<span class="oname">{routineTitle(plan, k)}</span>
+				<span class="osub">{descFor(k)}</span>
+			</button>
+		{/each}
+	</div>
 {/snippet}
 
 <LogAfter bind:this={logSheet} events={data.events} {plan} routine={sel ?? routineKeys(plan)[0]} {counts} {now} />
@@ -249,7 +258,6 @@
 	.strip { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
 	.err { color: var(--signal); font-weight: 700; }
 	.gap { height: 4px; }
-	.chips { display: flex; flex-wrap: wrap; gap: 8px; }
 	.stack { display: grid; }
 	.layer { grid-area: 1 / 1; display: flex; flex-direction: column; gap: 6px; visibility: hidden; }
 	.layer.shown { visibility: visible; }
@@ -269,11 +277,13 @@
 		flex: none; align-self: center; min-height: 36px; padding: 0 12px; border: 1.5px solid var(--paper-3); border-radius: var(--radius-pill);
 		background: var(--white); font-family: var(--font-mono); font-size: 11px; font-weight: 700; color: var(--slate); cursor: pointer; touch-action: manipulation;
 	}
-	.pchips { padding: 8px 0 12px 10px; border-bottom: 1px solid var(--paper-2); }
-	.chip {
-		min-height: 44px; padding: 0 16px; border-radius: var(--radius-pill); border: var(--border-w) solid var(--paper-3); background: var(--white);
-		font-family: var(--font-body); font-weight: 700; font-size: 14px; color: var(--slate); cursor: pointer; touch-action: manipulation;
+	.opts { display: flex; flex-direction: column; gap: 6px; padding: 8px 0 12px 10px; border-bottom: 1px solid var(--paper-2); }
+	.opt {
+		display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-height: 52px; justify-content: center; padding: 8px 14px; text-align: left;
+		border-radius: 12px; border: var(--border-w) solid var(--paper-3); background: var(--white); cursor: pointer; touch-action: manipulation;
 	}
-	.chip:hover { background: var(--volt-light); }
-	.chip.on { border-color: var(--ink); background: var(--volt); color: var(--ink); }
+	.opt:hover { background: var(--volt-light); }
+	.opt.on { border-color: var(--ink); background: var(--volt); }
+	.oname { font-family: var(--font-body); font-size: 15px; font-weight: 700; color: var(--ink); }
+	.osub { font-size: 13px; line-height: 1.35; color: var(--slate); }
 </style>

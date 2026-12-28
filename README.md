@@ -6,9 +6,9 @@ the next size up next time; miss the bottom twice in a row and it backs off one
 size; two weeks away and everything comes back one size lighter. Every move
 lands on a real rack size, so it never asks you for a 37.5 lb kettlebell.
 
-The week is four practices — a lift programme, yoga, a morning stretch, an
-easy run — each on or off, each at the cadence you set; five floor sessions
-stand in for the lift whenever you pick one. Three tabs: **Today** ranks the
+The week is four practices — a lift programme, yoga, stretching, cardio (a run
+or boxing) — each on or off, each at the cadence you set; a short home workout
+stands in for the lift whenever you pick it. Three tabs: **Today** ranks the
 practices and answers "what should I do?" with one button, the **Ledger** is
 the stream made readable (the latest session can be corrected, older history is
 immutable), and the **Plan** is the rules' inputs. The floor covers the tabs

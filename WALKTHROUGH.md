@@ -122,7 +122,7 @@ bodyweight": a convention is exactly what a union exists to remove.
 
 | Event | Meaning |
 |---|---|
-| `SessionStarted` | a workout began: which programme (`plan`), which **routine** (`{ routine }` — the run is the routine called `run`, no second arm, no sentinel), what **discipline** it was (`lift` · `yoga` · `bodyweight` · `mobility` · `run`) and `mode` — `live` (the floor walked it) or `after` (written in one shot, backdated) |
+| `SessionStarted` | a workout began: which programme (`plan`), which **routine** (`{ routine }` — the run is the routine called `run`, no second arm, no sentinel), what **discipline** it was (`lift` · `yoga` · `bodyweight` · `mobility` · `run` · `box`) and `mode` — `live` (the floor walked it) or `after` (written in one shot, backdated) |
 | `EntryLogged` | one entry: `item` + `index` is its identity (`entryKey`), `measure` is what it measured |
 | `EntryCorrected` | a set you fixed: the same identity, the measure it should have carried. The original stays in the stream; every reader takes the last word |
 | `SessionFinished` | the workout ended |
@@ -172,48 +172,36 @@ union is what lets the decider refuse it.
 
 A plan is a handful of **cycles** over a set of **routines** — but a plan is
 not the unit a person chooses. The week is four **practices** — the lift,
-yoga, the daily stretch, the run — each on or off, each at a cadence:
+yoga, stretching, cardio — each on or off, each at a cadence:
 
 - The lift is a **programme**: a lift-only `Plan`, shipped as code.
   Two ship in `DEFAULT_PROGRAMMES` ([plans.ts](src/lib/domain/plans.ts)):
-  *Open to Work* (routines A "Squat & Shove" and B "Hinge & Haul", cycle
-  `lift` at 3 a week, 90 s rest) and *Full Range of Motion* (routines 1 "Get
+  *Full Body, Twice a Week* (routines A "Gym A: Squat & Row" and B "Gym B:
+  Deadlift & Pulldown", cycle `lift` at 2 a week, 90 s rest) and *Full Range of Motion* (routines 1 "Get
   Low" and 2 "Bridge Club", cycle `lift` at 2 a week, 60 s rest, a breathing
   cue). Choosing one is a `ProgrammeSelected` event; the last one wins
   (`activeProgramme`).
 - The other three are **blocks**: shared cycles with their routines, in code
-  (`BLOCKS`), never stored — `yoga` (Hips & Hamstrings, Shoulders & Spine — 2
-  a week, and two classes: a yoga class and a sculpt class), `mob` "Stretch"
-  (the daily stretch, three routines in turn — 3) and `run` (the easy run — 3).
-- The stretch is **two routines in turn**, one a day, ~10–11 min each, the
-  goals held longest — strap hamstring, hip flexor and 90/90 at 90 s a side,
-  the rest 45:
-  *Legs & Hips* (strap hamstring, hip flexor, pigeon, quad, calf) and *Back,
-  Chest & Hips* (standing fold, 90/90 hip, diamond, doorway chest, thread
-  the needle, a side reach, the frog, the neck); the bent-knee calf is in
-  the run's cooldown, where the calves are warm, which paid for pigeon. Pigeon
-  and the 90/90 sit in different routines so the hip's rotation is stretched
-  every day — between them every major group
-  the ACSM names, the frog (it took the butterfly's place, deeper and easier to hold) the one yoga asked for, and the 90/90 —
-  the hip turning both ways — the stepping stone toward lotus. Every note says a
-  strong pull, never pain, no bouncing. The neck stretch is the forward bow:
-  the rig turns a head only in the sagittal plane, so a side tilt has no pose. The evidence chose the shape (read 2026-11-17): range of motion
-  follows the minutes a muscle is stretched a week — about five before it
-  shows (Thomas 2018), about ten before it levels off (Ingram 2024) — while
-  hold length, intensity and how the minutes are split barely matter; static
-  holds beat dynamic ones for lasting range; and strength training through a
-  full range does about as much as stretching (Afonso 2021), so the RDL and
-  the deep squat count. At 90 s a side every other day the goals get ~5 min
-  a week, the 45 s rest ~2.6 — the longer holds work because they add minutes,
-  not because a hold is long (30 s does what 60 s does, Bandy 1997) — the runs' cooldown adds
-  hamstrings, calves and hip flexors, and doing both routines in a day takes
-  any area past five; a three-way turn, tried for a day, gave hips and chest
-  under two.
-  Stretching does not change posture; strengthening does, which is the rows'
-  job. `S` keeps the key every earlier stretch session was stamped with —
-  Legs & Hips is nearest what those held — so they still count and the turn
-  starts after them. Running tightens the hamstrings, so the run's cooldown
-  opens with the strap stretch too, while they are warm.
+  (`BLOCKS`), never stored — `yoga` (a class at a studio — 1 a week — with a
+  sculpt class and two home flows for now and then), `mob` "Stretch" (two
+  routines in turn — 2) and `run` "Cardio" (the easy run and a boxing class in
+  turn — 2).
+- The stretch is **one flow and one set of holds, in turn**: *Moving Flow*
+  (seven moves through range, about eight minutes on one clock) and *Long
+  Holds* (strap hamstring and hip flexor at 90 s a side, pigeon, the frog, the
+  doorway chest); why those, in *The week cut down* below. Every hold's note
+  says a strong pull, never pain, no bouncing. The evidence on holds (read
+  2026-11-17): range of motion follows the minutes a muscle is stretched a
+  week — about five before it shows (Thomas 2018), about ten before it levels
+  off (Ingram 2024) — while hold length, intensity and how the minutes are
+  split barely matter (30 s does what 60 s does, Bandy 1997); static holds beat
+  dynamic ones for lasting range; and strength training through a full range
+  does about as much as stretching (Afonso 2021), so the RDL and the deep squat
+  count. Stretching does not change posture; strengthening does, which is the
+  rows' job. `S` keeps the key every earlier stretch session was stamped with,
+  so they still count and the turn starts after them. Running tightens the
+  hamstrings, so the run's cooldown opens with the strap stretch too, while
+  they are warm.
 - A fifth practice, **Pull**, lived for a day (2026-11-14 → 15): climbing,
   aerial and pulls at home, with a discipline and a calendar fill of its own.
   It was taken out when the week was weighed against what is actually
@@ -223,16 +211,16 @@ yoga, the daily stretch, the run — each on or off, each at a cadence:
   it left the upcaster when a count after its removal said zero (2026-11-17). The other lesson it left: the stage is a fixed two-metre frame on a
   floor every figure stands on (`rig.test.ts` checks the contact shadow), so a
   figure hanging from a pull-up bar has nowhere to be drawn.
-- The **floor** (`FLOOR`) is strength's other half, not a practice of its
-  own: four Darebee workouts and a band day in a cycle with
-  `standsInFor: 'lift'`, and the classes that pay strength somewhere else:
-  any other Darebee card, a **Strength class** (ClassPass, a gym class —
-  stamped `lift`), climbing and an aerial class (stamped `bodyweight`). The two
-  cycles **pool** — one weekly count between them, either's session paying it
-  (`countedBy`), each keeping its own pointer — and a strength goal says how
-  the week splits: so many sessions, so many of them on the floor. The share
-  is the cycle's target; a share of none is never dealt first, which is what
-  the floor is until you give it one. It is never switched on its own.
+- **Home** (`FLOOR` in the code, from when it was called the floor) is
+  strength's other half, not a practice of its own: one ten-minute routine —
+  push-ups, split squats, band rows — in a cycle with `standsInFor: 'lift'`,
+  and the classes that pay strength somewhere else: a **Strength class**
+  (stamped `lift`), climbing and an aerial class (stamped `bodyweight`). The
+  two cycles **pool** — one weekly count between them, either's session paying
+  it (`countedBy`), each keeping its own pointer — and a strength goal says how
+  the week splits: so many sessions, so many of them at home. The share is the
+  cycle's target; a share of none is never dealt first, which is what home is
+  until you give it one. It is never switched on its own.
 - Every practice is **on by default** (`allPracticesOn()`); a switch is a
   `BlockToggled` event (the name and the `block` field are the stored
   vocabulary — the lift switches under the same name), and `practicesOn(events)`
@@ -256,7 +244,7 @@ yoga, the daily stretch, the run — each on or off, each at a cadence:
 Four words are kept apart in `plan.ts`. A **routine** is a thing the plan
 offers, with a `discipline` (required, never inferred). A **cycle** is an
 ordered list of routine keys with a weekly `target` in sessions — two long
-(A/B), five long (the floor), one long (a routine you simply repeat); its
+(A/B; the run and boxing), one long (home, a routine you simply repeat); its
 position is never stored. A **session** is one time a routine was done (the
 event). A **day** is a calendar bucket the Ledger draws, with no opinion.
 The programme and the block write the cadence; a goal overrides it, and
@@ -457,7 +445,7 @@ else lives there:
   week was quiet"; a month says whether that is the habit. `dayMarks` in
   labels.ts turns `did` into what the kit's `Cell` draws: one mark per
   session, its letter (`disciplineLetter`) on its fill (`disciplineInk` —
-  volt lift, stone yoga, white stretch, ink run, hatched floor), side by side
+  volt lift, stone yoga, white stretch, ink run, red boxing, hatched bodyweight), side by side
 - `weekStrip` → the trailing seven days as the same cells, today last — the
   strip under Today's title, and the door to the month
 - `weekTally` (in week.ts) → this week in one line's worth of numbers: every
@@ -525,7 +513,9 @@ carrying what is owed, and the cycle's next routine is dealt behind it — due,
 one tap away, never above anything owed. Nothing new was needed to
 count it: a class was already stamped with its discipline and counted by it.
 On Today a class's card has no Start — a class happens somewhere else — only
-*Log it*, which opens Log-after on that class.
+*Log it*, which opens Log-after on that class. A cycle can also simply list a
+class among its routines, and then it takes its turn like one: cardio is the
+run, then boxing, then the run.
 
 **One list to start or to log (2026-11-15).** Today used to put everything
 into the deal's first card — its title, its reason, every exercise and its
@@ -546,8 +536,8 @@ window, so bringing the card back into view after a pick is the page head's
 `scrollIntoView`, not `window.scrollTo` — which did nothing. Under it, the week by practice (`dealByGroup` in week.ts): one
 row per week paid — the gym and the floor are one Strength row — headed by
 the deal's best candidate for it, in the deal's order, the rest of its
-routines and classes one tap further as chips; what is switched off folds
-last. Tapping anything puts it on the card. The Log-after sheet lost its
+routines and classes one tap further, each a name and a line on what it is;
+what is switched off, and what is done only now and then, folds last. Tapping anything puts it on the card. The Log-after sheet lost its
 **What**: the page is the picker, and the sheet is only when, how long and the
 sets — its own component since 2026-11-17 ([today/LogAfter.svelte](src/lib/today/LogAfter.svelte)),
 opened with `start()` on the pick, because Today had grown to hold the card,
@@ -611,9 +601,9 @@ screen shows — about a set, a load or a range (`setsLine` "35 lb · 12 · 9 ·
 the line beside an exercise on Today's card; `loadHint`, the one line behind
 "why?" on the floor: "Set 1 goes up to 40 lb — sets 2–3 stay at 35."), about the
 week (`dealCaption` "Due · Strength · 1 of 3 this week", `splitLine`, `weekHead`
-"11 sessions a week · about 5 h", `goalHint`, `paceLine` "6 of 9 this week —
-lift, run still owed.", `weekChangeLine` for the Ledger's dividers), about a day
-(`disciplineLetter` L · Y · S · R · F and `cellLegend`), about when (`whenLabel`
+"7 sessions a week · about 5 h", `goalHint`, `paceLine` "6 of 9 this week —
+strength, cardio still owed.", `weekChangeLine` for the Ledger's dividers), about a day
+(`disciplineLetter` L · Y · S · R · X · B and `cellLegend`), about when (`whenLabel`
 "yesterday", "6 days ago") and about a folded session (`sessionSummary` "20 sets
 · 48 min", `monthLine`) — written once and tested as strings. The per-hand and
 per-side questions must be answered identically on the plan screen, the gym
@@ -715,9 +705,9 @@ A programme row is data from outside, exactly like an event row — so
 `parsePlan` is its read boundary, and it runs on *read* as well as on the
 composed plans the tests round-trip. It keeps a **class** — a routine
 the plan names in `routineInfo` but never writes in `routines` (`studio`,
-"Yoga class", and `sculpt`, "Sculpt class", in the yoga block; `strength`,
-`climb` and `aerial` on the floor): no steps, never on a cycle, so it is never
-walked and never turns the yoga's A/B, but its discipline is stamped like any
+"Yoga class", and `sculpt`, "Yoga sculpt class", in the yoga block; `boxing`
+in cardio; `strength`, `climb` and `aerial` beside home): no steps, so it is
+never walked, and it turns a cycle only when the cycle lists it, but its discipline is stamped like any
 routine's and it counts toward Yoga — or Strength. Log-after takes a class as its
 length alone, whatever its discipline: a climbing session has no sets to change. `classKeys` lists them; Log-after offers
 them, and their one entry is a duration. It refuses more than bad types:
@@ -761,7 +751,8 @@ a string), `projections.test.ts` (the folds, fed the retired `SetLogged`
 shape on purpose so the boundary is proved every run; that a correction
 replaces its set; and the week's rules from `week.ts` — that the queue leads
 with what is owed, keeps the floor last and lets a floor session pay the
-lift's debt), `plan.test.ts` (the plan's boundary — every illegal pairing and
+lift's debt, and that an occasional thing is tucked away until it is done),
+`plan.test.ts` (the plan's boundary — every illegal pairing and
 contradiction it refuses — its accessors, and `composePlan` with its goals),
 `steps.test.ts` (that `restUntil` counts from the local timestamp, that an
 extra appends, that a step carries only what its kind needs),
@@ -1357,6 +1348,67 @@ One thing the split does not fix, on purpose: a gym lift left fourteen days
 comes back a size, and at three a week with two on the floor each of A and B
 comes round about that often. The rule is honest about it — the load line
 says *Re-entry* — and the dial is yours.
+
+### The week cut down (2026-12-28)
+
+The menu had grown to eighteen things and the default week to eleven sessions,
+and most of both went undone. Everything below is one edit to what is offered;
+the stream, the rules and the practices are as they were, so every old session
+still counts and still has its name.
+
+**The gym is two days, five lifts each.** A is Goblet Squat, Chest Press,
+Seated Row, Calf Raise, Long-Lever Plank; B is Romanian Deadlift, Shoulder
+Press, Lat Pulldown, DB Reverse Lunge, Copenhagen Plank. Each day has a leg
+lift, a push and a pull, so one missed day never drops a whole pattern, and the
+order lets one part rest while another works. The size comes from Iversen 2021
+("No time to lift?", read 2026-12-28): when time is short, multi-joint lifts,
+about four hard sets a muscle a week at the least, and how the week is split
+matters little. What went was the second of a kind — the KB Deadlift beside the
+RDL — and the isolation a compound already pays (the face pull, the leg curl,
+both still in *Full Range of Motion*). Every lift kept its name, range and
+rack, so its load carries on. The price: a lift comes round about once a week,
+so two weeks off is a re-entry sooner than it was at three.
+
+**Home is ten minutes of work.** Push-up, Split Squat, Band Row, one warm-up
+line and no cooldown, because it is meant to go after a run or before yoga.
+The Darebee cards and *Band & Hinge* are **retired** (`retired: true`): a name
+in `routineInfo` and nothing else, so the Ledger still says "Invicta · Level
+II" and nothing offers it. The circuit and its levels stay in the code for the
+sessions that were logged that way.
+
+**Cardio is the run and boxing in turn.** The block's id is still `run`,
+because its switch and its goals in the stream are under that name. Boxing is a
+discipline of its own (`box`, X on red) so the calendar can tell it from a run.
+
+**The stretch is one flow and one set of holds.** The *Moving Flow* comes from
+a yoga teacher's reel of ten moves (watched 2026-12-28): 90/90 switches, down
+dog to cobra, lizard, the deep squat hold, the deep squat twist, the side lunge
+and the crab reach, about eight minutes on one clock. Pigeon was already among
+the holds. The pistol and dragon squats are left out: they are strength and
+balance skills, not stretches. The *Long Holds* keep the areas that needed
+minutes: hamstrings and hip flexors at 90 s a side, then pigeon, the frog and
+the chest. At one holds session a week those get about three minutes and the
+cooldowns, under the five that lasting range asks for (above): this is upkeep,
+and turning Stretch up in Plan is how to ask for more.
+
+**What shows, and what hides.** Three states, and none of them is stored:
+
+- **On the list**: the week's routines and classes.
+- **Now and then** (`rare: true`: climbing, aerial, a strength class, sculpt,
+  the two home yoga flows): `tuckedAway(events, plan, now)` keeps it under
+  *Something else* until you finish one; then it is on the list, and eight
+  weeks (`RECENT_DAYS`) without it takes it off again. The list follows what
+  you do, with no setting to keep.
+- **Retired**: never offered.
+
+**A name says what it is.** "Squat & Shove" and "Legs & Hips" asked you to
+remember; "Gym A: Squat & Row" and "Stretch: Long Holds" do not. Where it
+happens or what kind it is comes first, then what is in it, and the card and
+the open list both carry the routine's one-line `desc`. "Floor" was the app's
+word for two things, the screen you train on and a workout at home; on screen
+the second is now *home*. On the calendar its letter is B, bodyweight, because
+climbing and aerial share it. The code still says `FLOOR`, and
+the goal's stored field is still `floor`.
 
 ## 5. Exercises
 

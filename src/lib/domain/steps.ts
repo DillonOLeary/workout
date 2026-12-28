@@ -2,6 +2,7 @@ import { COOLDOWN_ITEM, WARMUP_ITEM, entryKey, type EntryLogged, type Workout } 
 import { prepLabel } from './labels';
 import { isSet } from './measure';
 import {
+	CLASS_MINUTES,
 	cooldownFor,
 	exerciseNamed,
 	isFlow,
@@ -164,6 +165,9 @@ export function estimateMinutes(steps: Step[], from = 0): number {
 	for (let k = Math.max(0, from); k < steps.length; k++) t += steps[k].estimate;
 	return Math.round(t / 60);
 }
+
+/** About how long a workout takes: its steps' estimate, or a class's usual length. */
+export const workoutMinutes = (plan: Plan, w: Workout): number => (plan.routines[w.routine] ? estimateMinutes(sessionSteps(plan, w)) : CLASS_MINUTES);
 
 /** One logged entry's data. */
 export type Entry = EntryLogged['data'];

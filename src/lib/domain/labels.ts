@@ -31,7 +31,7 @@ export function loadShort(weight: number, ex: Exercise): string {
 	return ex.progress.each ? `${weight} /hand` : `${weight} lb`;
 }
 
-/** "Lift" · "Yoga" · "Bodyweight" · "Stretch" · "Run" */
+/** "Lift" · "Yoga" · "Bodyweight" · "Stretch" · "Run" · "Boxing" */
 export function disciplineLabel(d: Discipline): string {
 	switch (d) {
 		case 'lift':
@@ -44,10 +44,12 @@ export function disciplineLabel(d: Discipline): string {
 			return 'Stretch';
 		case 'run':
 			return 'Run';
+		case 'box':
+			return 'Boxing';
 	}
 }
 
-/** "workout" · "practice" · "stretch" · "run" — what Finish finishes */
+/** "workout" · "practice" · "stretch" · "run" · "class" — what Finish finishes */
 export function sessionNoun(d: Discipline): string {
 	switch (d) {
 		case 'lift':
@@ -59,6 +61,8 @@ export function sessionNoun(d: Discipline): string {
 			return 'stretch';
 		case 'run':
 			return 'run';
+		case 'box':
+			return 'class';
 	}
 }
 
@@ -68,16 +72,16 @@ export function rateLabel(n: number): string {
 	return Number.isInteger(r) ? String(r) : r.toFixed(1);
 }
 
-/** "Strength · gym" · "Strength · floor" · "Yoga" · "Stretch" · "Run" — a group of routines in a picker, named by the practice it pays */
+/** "Strength · gym" · "Strength · home" · "Yoga" · "Stretch" · "Run" — a group of routines in a picker, named by the practice it pays */
 export function groupLabel(d: Discipline): string {
-	return d === 'lift' ? 'Strength · gym' : d === 'bodyweight' ? 'Strength · floor' : disciplineLabel(d);
+	return d === 'lift' ? 'Strength · gym' : d === 'bodyweight' ? 'Strength · home' : disciplineLabel(d);
 }
 
-/** "All at the gym. A floor workout still counts — …" · "2 at the gym, 1 on the floor. …" · "All on the floor. …" — how strength's week splits */
+/** "All at the gym. A home workout still counts — …" · "2 at the gym, 1 at home. …" · "All at home. …" — how strength's week splits */
 export function splitLine(sessions: number, floor: number): string {
-	if (floor <= 0) return 'All at the gym. A floor workout still counts — it is one tap away on Today.';
-	if (floor >= sessions) return 'All on the floor. A gym session still counts — it is one tap away on Today.';
-	return `${sessions - floor} at the gym, ${floor} on the floor. Either counts; Today deals whichever is behind.`;
+	if (floor <= 0) return 'All at the gym. A home workout still counts — it is one tap away on Today.';
+	if (floor >= sessions) return 'All at home. A gym session still counts — it is one tap away on Today.';
+	return `${sessions - floor} at the gym, ${floor} at home. Either counts; Today deals whichever is behind.`;
 }
 
 /** "The programme says 3 a week — your goal is 4." · "The programme's cadence. Change it and Today follows your number." */
@@ -86,7 +90,7 @@ export const goalHint = (programmeTarget: number, goal: number): string =>
 		? 'The programme’s cadence. Change it and Today follows your number.'
 		: `The programme says ${programmeTarget} a week — your goal is ${goal}.`;
 
-/** "strength" · "yoga" · "stretch" · "run" */
+/** "strength" · "yoga" · "stretch" · "cardio" */
 export function practiceLabel(p: PracticeId): string {
 	switch (p) {
 		case 'lift':
@@ -96,15 +100,15 @@ export function practiceLabel(p: PracticeId): string {
 		case 'mob':
 			return 'stretch';
 		case 'run':
-			return 'run';
+			return 'cardio';
 	}
 }
 
-/** "4 a week" · "3 a week · 35 min" · "3 a week · 1 on the floor" */
+/** "4 a week" · "3 a week · 35 min" · "3 a week · 1 at home" */
 export const goalLabel = (g: Goal): string =>
-	`${g.sessions} a week${g.minutes !== undefined ? ` · ${g.minutes} min` : ''}${g.floor ? ` · ${g.floor} on the floor` : ''}`;
+	`${g.sessions} a week${g.minutes !== undefined ? ` · ${g.minutes} min` : ''}${g.floor ? ` · ${g.floor} at home` : ''}`;
 
-/** "switched to Open to Work · yoga, stretch, run on" · "run off" · "strength 4 a week · 1 on the floor · run 3 a week · 35 min" */
+/** "switched to Open to Work · yoga, stretch, cardio on" · "cardio off" · "strength 4 a week · 1 at home · cardio 3 a week · 35 min" */
 export function weekChangeLine(
 	c: { programme?: string; blocks: { block: PracticeId; on: boolean }[]; goals?: ({ practice: PracticeId } & Goal)[] },
 	programmeName: (id: string) => string
@@ -296,7 +300,7 @@ export function loadHint(s: Suggestion, ex: Exercise): string | null {
 	return null;
 }
 
-/** "L" · "Y" · "S" · "R" · "F" — one letter per discipline, for a day's cell */
+/** "L" · "Y" · "S" · "R" · "X" · "B" — one letter per discipline, for a day's cell */
 export function disciplineLetter(d: Discipline): string {
 	switch (d) {
 		case 'lift':
@@ -307,13 +311,15 @@ export function disciplineLetter(d: Discipline): string {
 			return 'S';
 		case 'run':
 			return 'R';
+		case 'box':
+			return 'X';
 		case 'bodyweight':
-			return 'F';
+			return 'B';
 	}
 }
 
-/** The fill a discipline gives its day — volt lift · stone yoga · white stretch · ink run · hatched floor; the letter says it without the colour */
-export type DayInk = 'volt' | 'stone' | 'white' | 'ink' | 'hatch';
+/** The fill a discipline gives its day — volt lift · stone yoga · white stretch · ink run · red boxing · hatched bodyweight; the letter says it without the colour */
+export type DayInk = 'volt' | 'stone' | 'white' | 'ink' | 'red' | 'hatch';
 export function disciplineInk(d: Discipline): DayInk {
 	switch (d) {
 		case 'lift':
@@ -324,6 +330,8 @@ export function disciplineInk(d: Discipline): DayInk {
 			return 'white';
 		case 'run':
 			return 'ink';
+		case 'box':
+			return 'red';
 		case 'bodyweight':
 			return 'hatch';
 	}
@@ -331,15 +339,15 @@ export function disciplineInk(d: Discipline): DayInk {
 /** A day's sessions as the calendar marks them: each its letter on its ink, in the order they happened */
 export const dayMarks = (did: Discipline[]): { letter: string; ink: DayInk }[] => did.map((d) => ({ letter: disciplineLetter(d), ink: disciplineInk(d) }));
 
-/** "L lift · Y yoga · S stretch · R run · F floor · today outlined" — the cells' legend, for the disciplines shown */
+/** "L lift · Y yoga · S stretch · R run · X boxing · B bodyweight · today outlined" — the cells' legend, for the disciplines shown */
 export const cellLegend = (ds: Discipline[]): string =>
-	[...ds.map((d) => `${disciplineLetter(d)} ${d === 'bodyweight' ? 'floor' : disciplineLabel(d).toLowerCase()}`), 'today outlined'].join(' · ');
+	[...ds.map((d) => `${disciplineLetter(d)} ${disciplineLabel(d).toLowerCase()}`), 'today outlined'].join(' · ');
 
-/** "Due · Strength · 1 of 3 this week" · "Extra · Run · 3 of 3 this week" — the card's caption: the week it pays, whichever way */
+/** "Due · Strength · 1 of 3 this week" · "Extra · Cardio · 3 of 3 this week" — the card's caption: the week it pays, whichever way */
 export const dealCaption = (c: { due: boolean }, practice: string, done: number, target: number): string =>
 	`${c.due ? 'Due' : 'Extra'} · ${practice} · ${weekLine(done, target)}`;
 
-/** "6 of 9 this week — lift, run still owed." · "9 of 9 this week — all square." */
+/** "6 of 9 this week — strength, cardio still owed." · "9 of 9 this week — all square." */
 export const paceLine = (done: number, asked: number, gaps: string[]): string =>
 	`${weekLine(done, asked)} — ${gaps.length ? `${gaps.join(', ')} still owed.` : 'all square.'}`;
 

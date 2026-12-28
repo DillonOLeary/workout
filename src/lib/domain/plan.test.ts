@@ -140,18 +140,32 @@ describe('parsePlan — the plan’s read boundary', () => {
 		expect(() => one({ ...rows, progress: { of: 'none' } })).toThrow(/is max: as many reps as you can/);
 		expect(() => one({ ...plank, max: true })).toThrow(/is max: as many reps as you can/);
 	});
-	it('keeps a class — named, never written — and never lets a cycle walk one', () => {
+	it('keeps a class — named, never written — and lets a cycle deal one as its turn', () => {
 		const studio = { title: 'Yoga class', discipline: 'yoga' };
 		const p = parsePlan(raw({ A: [goblet] }, { A: { title: 'A', discipline: 'lift' }, studio }, [{ id: 'c', title: 'C', routines: ['A'], target: 1 }]));
 		expect(p.routineInfo.studio).toEqual(studio);
 		expect(classKeys(p)).toEqual(['studio']);
 		expect(() => parsePlan(raw({ A: [goblet] }, { A: { title: 'A', discipline: 'lift' }, studio: { title: 'Class' } }, [{ id: 'c', title: 'C', routines: ['A'], target: 1 }]))).toThrow(/routineInfo "studio" needs a discipline/);
-		expect(() => parsePlan(raw({ A: [goblet] }, { A: { title: 'A', discipline: 'lift' }, studio }, [{ id: 'c', title: 'C', routines: ['studio'], target: 1 }]))).toThrow('cycle "c" names a routine the plan doesn\'t have: "studio"');
-		for (const plan of SHIPPED_PLANS) expect(classKeys(plan)).toEqual(['darebee', 'strength', 'climb', 'aerial', 'studio', 'sculpt']);
+		expect(() => parsePlan(raw({ A: [goblet] }, { A: { title: 'A', discipline: 'lift' }, studio }, [{ id: 'c', title: 'C', routines: ['gym'], target: 1 }]))).toThrow('cycle "c" names a routine the plan doesn\'t have: "gym"');
+		expect(parsePlan(raw({ A: [goblet] }, { A: { title: 'A', discipline: 'lift' }, studio }, [{ id: 'c', title: 'C', routines: ['A', 'studio'], target: 1 }])).cycles[0].routines).toEqual(['A', 'studio']);
+		for (const plan of SHIPPED_PLANS) expect(classKeys(plan)).toEqual(['strength', 'climb', 'aerial', 'studio', 'sculpt', 'boxing']);
 		expect(routineTitle(SHIPPED_PLANS[0], 'studio')).toBe('Yoga class');
 		expect(disciplineOf(SHIPPED_PLANS[0], 'studio')).toBe('yoga');
 		expect(disciplineOf(SHIPPED_PLANS[0], 'sculpt')).toBe('yoga');
 		expect(['strength', 'climb', 'aerial'].map((k) => disciplineOf(SHIPPED_PLANS[0], k))).toEqual(['lift', 'bodyweight', 'bodyweight']); // strength done elsewhere
+	});
+	it('keeps a rare routine off the list by saying so, and a retired one as a name only', () => {
+		const A = { title: 'A', discipline: 'lift' };
+		const cyc = [{ id: 'c', title: 'C', routines: ['A'], target: 1 }];
+		const old = { title: 'Old Card', discipline: 'bodyweight', retired: true };
+		const p = parsePlan(raw({ A: [goblet] }, { A: { ...A, rare: true }, old }, cyc));
+		expect(p.routineInfo).toEqual({ A: { ...A, rare: true }, old });
+		expect(classKeys(p)).toEqual([]);
+		expect(routineGroups(p).flatMap((g) => g.keys)).toEqual(['A']);
+		expect(routineTitle(p, 'old')).toBe('Old Card'); // the sessions logged under it still read
+		expect(() => parsePlan(raw({ A: [goblet] }, { A: { ...A, rare: 'yes' } }, cyc))).toThrow(/rare is true or absent/);
+		expect(() => parsePlan(raw({ A: [goblet] }, { A: { ...A, retired: true } }, cyc))).toThrow(/a name only/);
+		expect(() => parsePlan(raw({ A: [goblet] }, { A, old }, [{ ...cyc[0], routines: ['A', 'old'] }]))).toThrow(/names a routine the plan doesn't have: "old"/);
 	});
 	it('lets a cycle name the class that mostly pays it — a class, never a routine or a stranger', () => {
 		const studio = { title: 'Yoga class', discipline: 'yoga' };
@@ -169,14 +183,14 @@ describe('parsePlan — the plan’s read boundary', () => {
 		expect(() => parsePlan(raw({ A: [stretch] }, flowInfo(['Roll out the mat']), cyc))).toThrow(/is a flow/);
 		expect(() => parsePlan(raw({ A: [stretch] }, flowInfo([{ name: 'Sun Salutation A', reps: 3 }]), cyc))).toThrow(/is a flow/);
 		expect(() => parsePlan(raw({ A: [goblet] }, { A: { title: 'Flow', discipline: 'lift', flow: true } }, cyc))).toThrow(/is a flow/);
-		for (const r of ['hips', 'spine']) expect(SHIPPED_PLANS[0].routineInfo[r].flow).toBe(true);
+		for (const r of ['hips', 'spine', 'flow']) expect(SHIPPED_PLANS[0].routineInfo[r].flow).toBe(true);
 	});
 	it('groups every routine and class for a picker — the week’s practices first, classes first in each', () => {
 		const week = composePlan(DEFAULT_PROGRAMMES[0], BLOCKS, FLOOR, ['yoga', 'mob', 'run']);
 		const groups = routineGroups(week);
-		expect(groups.map((g) => [g.discipline, g.on])).toEqual([['yoga', true], ['mobility', true], ['run', true], ['lift', false], ['bodyweight', false]]);
+		expect(groups.map((g) => [g.discipline, g.on])).toEqual([['yoga', true], ['mobility', true], ['run', true], ['box', true], ['lift', false], ['bodyweight', false]]);
 		expect(groups[0].keys).toEqual(['studio', 'sculpt', 'hips', 'spine']);
-		expect(groups.find((g) => g.discipline === 'bodyweight')!.keys).toEqual(['darebee', 'climb', 'aerial', 'invicta', 'back-in-action', 'giant', 'bands', 'orc']);
+		expect(groups.find((g) => g.discipline === 'bodyweight')!.keys).toEqual(['climb', 'aerial', 'home']);
 		expect(groups.find((g) => g.discipline === 'lift')!.keys).toEqual(['strength', 'A', 'B']);
 		expect(groups.flatMap((g) => g.keys).sort()).toEqual([...new Set([...classKeys(week), ...routineKeys(week)])].sort());
 	});
@@ -233,16 +247,16 @@ describe('composePlan — the week is one programme, its floor, and the practice
 	it('knows every routine whether or not its practice is on — a session of something switched off still has a title', () => {
 		const off = composePlan(programme, BLOCKS, FLOOR, []);
 		expect(off.cycles).toEqual([]);
-		expect(routineTitle(off, 'hips')).toBe('Hips & Hamstrings');
+		expect(routineTitle(off, 'hips')).toBe('Yoga at home: Hips');
 		expect(routineTitle(off, 'invicta')).toBe('Invicta');
-		expect(routineTitle(off, 'A')).toBe('Squat & Shove');
+		expect(routineTitle(off, 'A')).toBe('Gym A: Squat & Row');
 		expect(disciplineOf(off, 'run')).toBe('run');
 		const on = composePlan(programme, BLOCKS, FLOOR, ['lift', 'run']);
 		expect(parsePlan(JSON.stringify(on))).toEqual(on);
 	});
 	it('lets a goal rewrite a cycle’s target, and the run’s minutes', () => {
 		const week = composePlan(programme, BLOCKS, FLOOR, ['lift', 'yoga', 'run'], { lift: { sessions: 4 }, run: { sessions: 2, minutes: 40 } });
-		expect(week.cycles.map((c) => [c.id, c.target])).toEqual([['lift', 4], ['floor', 0], ['yoga', 2], ['run', 2]]);
+		expect(week.cycles.map((c) => [c.id, c.target])).toEqual([['lift', 4], ['floor', 0], ['yoga', 1], ['run', 2]]);
 		expect(week.routines.run[0]).toMatchObject({ kind: 'run', lo: 40, hi: 40 });
 		expect(composePlan(programme, BLOCKS, FLOOR, ['run'], { run: { sessions: 3 } }).routines.run[0]).toMatchObject({ lo: 30, hi: 30 });
 		expect(parsePlan(JSON.stringify(week))).toEqual(week);
@@ -250,7 +264,7 @@ describe('composePlan — the week is one programme, its floor, and the practice
 	it('splits strength by its goal: the floor’s share is its target, the gym’s the rest, and the two still add up', () => {
 		const targets = (goals: Parameters<typeof composePlan>[4]) =>
 			composePlan(programme, BLOCKS, FLOOR, ['lift'], goals).cycles.map((c) => [c.id, c.target]);
-		expect(targets({})).toEqual([['lift', 3], ['floor', 0]]);
+		expect(targets({})).toEqual([['lift', 2], ['floor', 0]]);
 		expect(targets({ lift: { sessions: 3, floor: 1 } })).toEqual([['lift', 2], ['floor', 1]]);
 		expect(targets({ lift: { sessions: 4, floor: 4 } })).toEqual([['lift', 0], ['floor', 4]]);
 		expect(targets({ lift: { sessions: 2, floor: 5 } })).toEqual([['lift', 0], ['floor', 2]]);
@@ -266,7 +280,7 @@ describe('composePlan — the week is one programme, its floor, and the practice
 	});
 	it('leaves the programme and the blocks themselves alone', () => {
 		composePlan(programme, BLOCKS, FLOOR, ['lift', 'yoga', 'run'], { lift: { sessions: 5 }, run: { sessions: 1, minutes: 60 } });
-		expect(programme.cycles.map((c) => [c.id, c.target])).toEqual([['lift', 3]]);
+		expect(programme.cycles.map((c) => [c.id, c.target])).toEqual([['lift', 2]]);
 		expect(Object.keys(programme.routines)).toEqual(['A', 'B']);
 		expect(BLOCKS.find((b) => b.id === 'run')!.routines.run[0]).toMatchObject({ lo: 30, hi: 30 });
 	});

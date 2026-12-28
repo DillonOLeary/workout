@@ -1,8 +1,8 @@
 import { RACKS, type Rack } from './racks';
 
 /** What a routine IS. Required on every routine — never inferred. */
-export type Discipline = 'lift' | 'yoga' | 'bodyweight' | 'mobility' | 'run';
-export const DISCIPLINES: readonly Discipline[] = ['lift', 'yoga', 'bodyweight', 'mobility', 'run'];
+export type Discipline = 'lift' | 'yoga' | 'bodyweight' | 'mobility' | 'run' | 'box';
+export const DISCIPLINES: readonly Discipline[] = ['lift', 'yoga', 'bodyweight', 'mobility', 'run', 'box'];
 export const isDiscipline = (v: unknown): v is Discipline => DISCIPLINES.includes(v as Discipline);
 
 /** What the rule moves, per exercise: `kind` says which measure a set writes, `progress` what moves — size, time, count, variant, or none; legal pairings are enforced in parsePlan. */
@@ -71,13 +71,17 @@ export type Routine = {
 	rest?: number;
 	/** a flow: one clock, each pose into the next — no rest anywhere, and the bell at a pose's end logs it and starts the next */
 	flow?: true;
+	/** an occasional thing: off the week's list until you do it, back off it once you stop (`tuckedAway`) */
+	rare?: true;
+	/** off the menu for good: only the name is kept, for the sessions logged under it */
+	retired?: true;
 };
 
 /** Routines you work through, in order, at a cadence; position is never stored — it is the routine after the last one of this cycle you finished. */
 export type Cycle = {
 	id: string;
 	title: string;
-	/** ordered routine keys */
+	/** ordered keys: routines, or a class that takes its turn like one */
 	routines: string[];
 	/** sessions a week — its own share of its pool's. 0 = never its pool's turn: dealt after everything owed */
 	target: number;
@@ -97,7 +101,7 @@ export type Plan = {
 	cycles: Cycle[];
 	/** key → the work */
 	routines: Record<string, Exercise[]>;
-	/** key → what it is; a key with no `routines` is a class — named, never written, logged by its length alone */
+	/** key → what it is; a key with no `routines` is a class — named, never written, logged by its length alone — or a retired name */
 	routineInfo: Record<string, Routine>;
 	/** seconds between sets, unless the exercise says otherwise; absent = DEFAULT_REST */
 	rest?: number;
@@ -162,15 +166,15 @@ export function routineKeys(plan: Plan): string[] {
 	for (const r of Object.keys(plan.routines)) if (!out.includes(r)) out.push(r);
 	return out;
 }
-/** The classes the plan names — a yoga class at a studio: no steps, never on a cycle, counted by its discipline. */
-export const classKeys = (plan: Plan): string[] => Object.keys(plan.routineInfo).filter((r) => !plan.routines[r]);
+/** The classes the plan names — a yoga class at a studio: no steps, counted by its discipline. */
+export const classKeys = (plan: Plan): string[] => Object.keys(plan.routineInfo).filter((r) => !plan.routines[r] && !plan.routineInfo[r].retired);
 /**
  * Every routine and class grouped by what it is, for a picker: the disciplines the week's cycles turn through first, in cycle order (`on`),
  * then the rest; within a group its classes first, then its routines in cycle order.
  */
 export function routineGroups(plan: Plan): { discipline: Discipline; keys: string[]; on: boolean }[] {
 	const on = disciplinesOf(plan);
-	const keys = [...classKeys(plan), ...routineKeys(plan)];
+	const keys = [...new Set([...classKeys(plan), ...routineKeys(plan)])];
 	return [...on, ...DISCIPLINES.filter((d) => !on.includes(d))]
 		.map((d) => ({ discipline: d, keys: keys.filter((k) => disciplineOf(plan, k) === d), on: on.includes(d) }))
 		.filter((g) => g.keys.length);
@@ -247,7 +251,7 @@ export function composePlan(programme: Plan, blocks: readonly Block[], floor: Ro
 		const goal = goals[b.id];
 		cycles.push(withGoal(b.cycle, goal));
 		if (goal?.minutes)
-			for (const r of b.cycle.routines)
+			for (const r of b.cycle.routines.filter((k) => routines[k]))
 				routines[r] = routines[r].map((ex) => (ex.kind === 'run' ? { ...ex, lo: goal.minutes!, hi: goal.minutes! } : ex));
 	}
 	return { ...programme, cycles, routines, routineInfo, ...(rest ? { rest } : {}) };
@@ -397,7 +401,8 @@ function parseRoutineInfo(v: unknown, keys: string[]): Record<string, Routine> {
 		if (info.desc !== undefined && typeof info.desc !== 'string') throw new Error(`routineInfo "${r}" desc must be a string`);
 		if (info.cue !== undefined && typeof info.cue !== 'string') throw new Error(`routineInfo "${r}" cue must be a string`);
 		if (info.rest !== undefined && !positive(info.rest)) throw new Error(`routineInfo "${r}" rest must be a positive number of seconds`);
-		if (info.flow !== undefined && info.flow !== true) throw new Error(`routineInfo "${r}" flow is true or absent`);
+		for (const k of ['flow', 'rare', 'retired']) if (info[k] !== undefined && info[k] !== true) throw new Error(`routineInfo "${r}" ${k} is true or absent`);
+		if (info.retired && keys.includes(r)) throw new Error(`routineInfo "${r}" is retired: a name only, with no exercises`);
 		const levels = info.levels;
 		if (
 			levels !== undefined &&
@@ -415,7 +420,9 @@ function parseRoutineInfo(v: unknown, keys: string[]): Record<string, Routine> {
 			...(info.cue !== undefined ? { cue: info.cue as string } : {}),
 			...(levels !== undefined ? { levels: [...(levels as number[])] } : {}),
 			...(info.rest !== undefined ? { rest: info.rest as number } : {}),
-			...(info.flow ? { flow: true as const } : {})
+			...(info.flow ? { flow: true as const } : {}),
+			...(info.rare ? { rare: true as const } : {}),
+			...(info.retired ? { retired: true as const } : {})
 		};
 	}
 	return out;
@@ -430,7 +437,7 @@ function parseCycles(v: unknown, keys: string[], classes: string[]): Cycle[] {
 		if (out.some((x) => x.id === c.id)) throw new Error(`cycle "${c.id}" is listed twice`);
 		if (!Array.isArray(c.routines) || !c.routines.length || !c.routines.every((r) => typeof r === 'string'))
 			throw new Error(`cycle "${c.id}" needs a non-empty list of routines`);
-		for (const r of c.routines as string[]) if (!keys.includes(r)) throw new Error(`cycle "${c.id}" names a routine the plan doesn't have: "${r}"`);
+		for (const r of c.routines as string[]) if (!keys.includes(r) && !classes.includes(r)) throw new Error(`cycle "${c.id}" names a routine the plan doesn't have: "${r}"`);
 		if (!count(c.target)) throw new Error(`cycle "${c.id}" target must be a whole number of sessions a week`);
 		if (c.standsInFor !== undefined && typeof c.standsInFor !== 'string') throw new Error(`cycle "${c.id}" standsInFor must name a cycle`);
 		if (c.class !== undefined && (typeof c.class !== 'string' || keys.includes(c.class) || !classes.includes(c.class)))
@@ -465,7 +472,7 @@ export function parsePlan(raw: unknown): Plan {
 	if (!isObj(p.routines) || !Object.keys(p.routines).length) throw new Error('routines must be a non-empty object');
 	const keys = Object.keys(p.routines);
 	const routineInfo = parseRoutineInfo(p.routineInfo, keys);
-	const cycles = parseCycles(p.cycles, keys, Object.keys(routineInfo).filter((r) => !keys.includes(r)));
+	const cycles = parseCycles(p.cycles, keys, Object.keys(routineInfo).filter((r) => !keys.includes(r) && !routineInfo[r].retired));
 	const routines: Record<string, Exercise[]> = {};
 	for (const [r, list] of Object.entries(p.routines)) {
 		if (!Array.isArray(list) || !list.length) throw new Error(`routine "${r}" needs a non-empty exercise list`);

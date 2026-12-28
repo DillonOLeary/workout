@@ -8,7 +8,7 @@
 	import { GOAL_MINUTES, GOAL_SESSIONS, REST_SECONDS, restFor, routineTitle, type Cycle, type Plan, type PracticeId } from '$lib/domain/plan';
 	import { BLOCKS, DEFAULT_PROGRAMMES, FLOOR } from '$lib/domain/plans';
 	import { weekProgress } from '$lib/domain/week';
-	import { estimateMinutes, sessionSteps } from '$lib/domain/steps';
+	import { workoutMinutes } from '$lib/domain/steps';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -17,9 +17,9 @@
 	let plan = $derived(data.plans.find((p) => p.id === data.activePlanId) ?? data.plans[0]);
 	let programme = $derived(DEFAULT_PROGRAMMES.find((p) => p.id === plan.id) ?? DEFAULT_PROGRAMMES[0]);
 
-	/** one row of the week: `target` is what it asks in all, `floor` how many of strength's are on the floor, `weekMinutes` the time that comes to */
+	/** one row of the week: `target` is what it asks in all, `floor` how many of strength's are at home, `weekMinutes` the time that comes to */
 	type Practice = { id: PracticeId; name: string; sub: string; cycle: Cycle; programmeTarget: number; target: number; floor?: number; on: boolean; done: number; minutes: number; weekMinutes: number; runMinutes?: number };
-	const minutesOf = (routines: string[]) => Math.round(routines.reduce((n, k) => n + estimateMinutes(sessionSteps(plan, { routine: k })), 0) / routines.length);
+	const minutesOf = (routines: string[]) => Math.round(routines.reduce((n, k) => n + workoutMinutes(plan, { routine: k }), 0) / routines.length);
 	let practices = $derived.by((): Practice[] => {
 		const raw: { id: PracticeId; name: string; cycle: Cycle }[] = [
 			{ id: 'lift', name: 'Strength', cycle: programme.cycles.find((c) => c.id === 'lift') ?? programme.cycles[0] },
@@ -29,15 +29,17 @@
 			const goal = data.goals[r.id];
 			const cycle = plan.cycles.find((c) => c.id === r.cycle.id) ?? r.cycle;
 			const target = goal?.sessions ?? r.cycle.target;
-			const minutes = minutesOf(cycle.routines);
-			const runEx = r.id === 'run' ? plan.routines[cycle.routines[0]].find((e) => e.kind === 'run') : undefined;
+			// the class that mostly pays a week speaks for it
+			const keys = cycle.class ? [cycle.class] : cycle.routines;
+			const minutes = minutesOf(keys);
+			const runEx = r.id === 'run' ? plan.routines[cycle.routines[0]]?.find((e) => e.kind === 'run') : undefined;
 			const base = { ...r, cycle, programmeTarget: r.cycle.target, target, on: data.practicesOn.includes(r.id), done: weekProgress(data.events, plan, cycle, now).done, minutes };
 			if (r.id === 'lift') {
 				const floor = Math.min(goal?.floor ?? 0, target);
-				const sub = floor === 0 ? programme.name : floor === target ? 'All on the floor' : `${target - floor} gym · ${floor} floor`;
+				const sub = floor === 0 ? programme.name : floor === target ? 'All at home' : `${target - floor} gym · ${floor} home`;
 				return { ...base, floor, sub, weekMinutes: (target - floor) * minutes + floor * minutesOf(FLOOR.cycle.routines) };
 			}
-			const titles = cycle.routines.map((k) => routineTitle(plan, k)).join(' · ');
+			const titles = keys.map((k) => routineTitle(plan, k)?.replace(`${r.name}: `, '')).join(' · ');
 			return { ...base, sub: `${titles} · ~${minutes} min`, weekMinutes: target * minutes, ...(runEx ? { runMinutes: runEx.hi } : {}) };
 		});
 	});
@@ -155,10 +157,10 @@
 						{#if draft.floor !== undefined}<input type="hidden" name="floor" value={draft.floor} />{/if}
 						<span class="dialrow"><Caption tone="slate">Sessions a week</Caption><Stepper value={draft.sessions} label="sessions" onstep={(d) => dial(clamp(draft.sessions + d, GOAL_SESSIONS.min, GOAL_SESSIONS.max), draft.minutes, draft.floor)} /></span>
 						{#if draft.minutes !== undefined}
-							<span class="dialrow"><Caption tone="slate">Minutes</Caption><Stepper value={draft.minutes} label="minutes" onstep={(d) => dial(draft.sessions, clamp(draft.minutes! + d * GOAL_MINUTES.step, GOAL_MINUTES.min, GOAL_MINUTES.max))} /></span>
+							<span class="dialrow"><Caption tone="slate">Minutes a run</Caption><Stepper value={draft.minutes} label="minutes" onstep={(d) => dial(draft.sessions, clamp(draft.minutes! + d * GOAL_MINUTES.step, GOAL_MINUTES.min, GOAL_MINUTES.max))} /></span>
 						{/if}
 						{#if draft.floor !== undefined}
-							<span class="dialrow"><Caption tone="slate">Of those, on the floor</Caption><Stepper value={draft.floor} label="sessions on the floor" onstep={(d) => dial(draft.sessions, undefined, clamp(draft.floor! + d, 0, draft.sessions))} /></span>
+							<span class="dialrow"><Caption tone="slate">Of those, at home</Caption><Stepper value={draft.floor} label="sessions at home" onstep={(d) => dial(draft.sessions, undefined, clamp(draft.floor! + d, 0, draft.sessions))} /></span>
 						{/if}
 					</form>
 					{#if draft.floor !== undefined}
@@ -192,7 +194,6 @@
 	<Row label="Export the ledger" right="JSON ›" href="/export" />
 	<Row label="Sign-in" right={keys ? `${keys} ${keys === 1 ? 'passkey' : 'passkeys'} ›` : 'add a passkey ›'} tone={keys ? 'plain' : 'signal'} onclick={() => ((keyMessage = null), (signin = true))} />
 </div>
-<div class="credit"><Note size="sm" tone="stone">Invicta, Orc, Back in Action and The Giant are workouts by <a href="https://darebee.com" target="_blank" rel="noopener">Darebee</a>, free at darebee.com.</Note></div>
 
 <Sheet open={sheet} title="Gym programme" onclose={() => (sheet = false)}>
 	<Note size="sm">One at a time. Switching keeps every set logged; the rule picks up where each exercise left off.</Note>
@@ -250,7 +251,7 @@
 	.prow.off { opacity: 0.5; }
 	.pgrid { display: grid; grid-template-columns: 1fr auto auto; gap: 12px; align-items: center; min-height: 64px; }
 	.pname { display: flex; flex-direction: column; gap: 2px; min-width: 0; text-align: left; background: none; border: 0; padding: 0; cursor: pointer; touch-action: manipulation; font: inherit; color: inherit; }
-	.psub { font-family: var(--font-mono); font-size: 11px; color: var(--stone); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 180px; }
+	.psub { font-family: var(--font-mono); font-size: 11px; color: var(--stone); line-height: 1.4; overflow-wrap: anywhere; }
 	.ptarget { background: none; border: 0; padding: 0; font-family: var(--font-mono); font-size: 12px; font-weight: 700; white-space: nowrap; color: var(--slate); cursor: pointer; touch-action: manipulation; }
 	.panel { background: var(--volt-light); margin: 0 -16px; padding: 12px 16px 14px; display: flex; flex-direction: column; gap: 10px; }
 	.dial { display: flex; flex-direction: column; gap: 10px; }
@@ -268,6 +269,4 @@
 	.desc { font-size: 14px; line-height: 1.45; color: var(--slate); }
 	.keys { display: flex; flex-direction: column; }
 	.leave { border-top: 1px solid var(--paper-3); padding-top: 6px; }
-	.credit { padding-top: 8px; }
-	.credit a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 </style>

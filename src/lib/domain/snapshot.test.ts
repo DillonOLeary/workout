@@ -5,7 +5,7 @@ import { composePlan, planExercises, progresses } from './plan';
 import { BLOCKS, DEFAULT_PROGRAMMES, FLOOR } from './plans';
 import { suggest } from './progression';
 import { activeProgramme, goals, historyFor, monthGrid, practicesOn, projectSessions, restSeconds, sessionEntries, weekChanges, weekStrip } from './projections';
-import { nextInCycle, queue, roundsFor, staleness, weekProgress, weekTally } from './week';
+import { nextInCycle, queue, roundsFor, staleness, tuckedAway, weekProgress, weekTally } from './week';
 import { upcastAll } from './upcast';
 
 /**
@@ -158,6 +158,7 @@ describe('the freeze — the whole stream through every rule, at one moment', ()
 			rounds: FLOOR.cycle.routines.map((r) => ({ routine: r, rounds: roundsFor(events, plan, r) ?? null })),
 			staleness: staleness(events, plan, NOW).map((s) => ({ ...s, daysSince: s.daysSince === null ? null : Math.round(s.daysSince * 100) / 100 })),
 			deal: queue(events, plan, NOW),
+			tucked: tuckedAway(events, plan, NOW),
 			tally: weekTally(events, plan, NOW),
 			load: exercises.map((ex) => ({ exercise: ex.name, suggestion: suggest(historyFor(events, ex.name, state.activeSession ?? undefined), ex, NOW) })),
 			sessions,

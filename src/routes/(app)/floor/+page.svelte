@@ -454,9 +454,9 @@
 		<header class="top">
 			<button type="button" class="back" onclick={() => void exitToToday()}>‹ Today</button>
 			{#if st && !allDone}
-				<button type="button" class="where" aria-haspopup="dialog" onclick={() => (mapOpen = true)}><Caption tone="slate">{title} · {pos}</Caption><span class="caret" aria-hidden="true">▾</span></button>
+				<button type="button" class="where" aria-haspopup="dialog" onclick={() => (mapOpen = true)}><Caption tone="slate">{title}</Caption><span class="pos"><Caption tone="slate">· {pos}</Caption></span><span class="caret" aria-hidden="true">▾</span></button>
 			{:else}
-				<Caption tone="slate">{title} · {pos}</Caption>
+				<span class="where still"><Caption tone="slate">{title}</Caption><span class="pos"><Caption tone="slate">· {pos}</Caption></span></span>
 			{/if}
 		</header>
 		<div class="bar"><span style="width: {steps.length ? (progress.current / steps.length) * 100 : 0}%"></span></div>
@@ -579,6 +579,9 @@
 		min-width: 0; min-height: 40px; display: flex; align-items: center; gap: 6px; padding: 0 4px 0 10px; background: none; border: 0; cursor: pointer; touch-action: manipulation;
 		text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--paper-3);
 	}
+	.where.still { cursor: default; text-decoration: none; }
+	/* a long title is what gives way: where you are in it always shows */
+	.pos { flex: none; }
 	.where:hover { text-decoration-color: var(--ink); }
 	.caret { flex: none; font-size: 12px; color: var(--ink); }
 	.peek { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 6px 6px 12px; background: var(--white); border: 1.5px dashed var(--ink); border-radius: 12px; }

@@ -18,10 +18,10 @@
 		{ key: '7', label: 'Step 1', text: '3–5 min easy — bike, row or a brisk walk', state: 'todo', prose: true }
 	]);
 	const week = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
-	type Mark = { letter: string; ink: 'volt' | 'stone' | 'white' | 'ink' | 'hatch' };
-	const L: Mark = { letter: 'L', ink: 'volt' }, Y: Mark = { letter: 'Y', ink: 'stone' }, S: Mark = { letter: 'S', ink: 'white' }, R: Mark = { letter: 'R', ink: 'ink' }, F: Mark = { letter: 'F', ink: 'hatch' };
-	const stripMarks: Mark[][] = [[], [L], [], [Y, S], [F], [], [R]];
-	const monthMarks: Mark[][] = [[], [], [L], [S], [], [R], [F], [], [Y], [L, S], [L, R, S], [], [S, L], []];
+	type Mark = { letter: string; ink: 'volt' | 'stone' | 'white' | 'ink' | 'red' | 'hatch' };
+	const L: Mark = { letter: 'L', ink: 'volt' }, Y: Mark = { letter: 'Y', ink: 'stone' }, S: Mark = { letter: 'S', ink: 'white' }, R: Mark = { letter: 'R', ink: 'ink' }, B: Mark = { letter: 'B', ink: 'hatch' }, X: Mark = { letter: 'X', ink: 'red' };
+	const stripMarks: Mark[][] = [[], [L], [], [Y, S], [B], [], [R, X]];
+	const monthMarks: Mark[][] = [[], [], [L], [S], [], [R], [B], [], [Y], [L, S], [L, R, S], [], [S, L], []];
 </script>
 
 <div class="kit">
@@ -70,12 +70,12 @@
 	</section>
 
 	<section><Caption>Sheet</Caption><Row label="Open the sheet" right="›" onclick={() => (sheet = true)} />
-		<Sheet open={sheet} title="Programme" onclose={() => (sheet = false)}><Note>One at a time. Switching keeps every set logged.</Note><Card><Title size="md">Open to Work</Title><Note>Full body, A/B, three a week.</Note></Card><Primary onclick={() => (sheet = false)}>Log it</Primary></Sheet>
+		<Sheet open={sheet} title="Programme" onclose={() => (sheet = false)}><Note>One at a time. Switching keeps every set logged.</Note><Card><Title size="md">Full Body, Twice a Week</Title><Note>Gym A and Gym B in turn.</Note></Card><Primary onclick={() => (sheet = false)}>Log it</Primary></Sheet>
 		<Row label="Open the sheet with a foot" right="›" onclick={() => (footed = true)} />
 		<Sheet open={footed} title="Log a session I already did" onclose={() => (footed = false)}>
 			<Caption>What</Caption>
 			{#each Array.from({ length: 12 }, (_, i) => i) as i (i)}<Row label="Row {i + 1}" sub="the body scrolls on its own" right="›" />{/each}
-			{#snippet foot()}<Note size="sm">Squat &amp; Shove · 17 sets · ~50 min · today.</Note><Primary onclick={() => (footed = false)}>Log it</Primary>{/snippet}
+			{#snippet foot()}<Note size="sm">Gym A: Squat &amp; Row · 15 sets · ~50 min · today.</Note><Primary onclick={() => (footed = false)}>Log it</Primary>{/snippet}
 		</Sheet>
 	</section>
 

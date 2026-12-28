@@ -252,6 +252,13 @@ describe('a flow — one clock, no rests', () => {
 		expect(estimateMinutes(steps)).toBeGreaterThanOrEqual(15);
 		expect(estimateMinutes(steps)).toBeLessThanOrEqual(25);
 	});
+	it('keeps the short things short: the stretch flow under ten minutes, home under twenty, a gym day under the hour', () => {
+		const minutes = (routine: string) => estimateMinutes(sessionSteps(SHIPPED_PLANS[0], { routine }));
+		expect(sessionSteps(SHIPPED_PLANS[0], { routine: 'flow' }).filter((s) => s.kind === 'set' && s.rest)).toEqual([]);
+		expect(minutes('flow')).toBeLessThanOrEqual(10);
+		expect(minutes('home')).toBeLessThanOrEqual(20);
+		for (const day of ['A', 'B']) expect(minutes(day)).toBeLessThanOrEqual(60);
+	});
 });
 
 describe('a circuit — every exercise once a round, the rest between rounds', () => {

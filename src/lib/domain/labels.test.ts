@@ -52,9 +52,9 @@ describe('disciplines, in words', () => {
 	});
 	it('says the week, the cadence and how strength splits', () => {
 		expect(weekLine(1, 3)).toBe('1 of 3 this week');
-		expect(splitLine(3, 0)).toBe('All at the gym. A floor workout still counts — it is one tap away on Today.');
-		expect(splitLine(3, 1)).toBe('2 at the gym, 1 on the floor. Either counts; Today deals whichever is behind.');
-		expect(splitLine(3, 3)).toBe('All on the floor. A gym session still counts — it is one tap away on Today.');
+		expect(splitLine(3, 0)).toBe('All at the gym. A home workout still counts — it is one tap away on Today.');
+		expect(splitLine(3, 1)).toBe('2 at the gym, 1 at home. Either counts; Today deals whichever is behind.');
+		expect(splitLine(3, 3)).toBe('All at home. A gym session still counts — it is one tap away on Today.');
 	});
 });
 
@@ -78,19 +78,19 @@ describe('rates — the running average in words', () => {
 	it('names the week’s changes and its head', () => {
 		const name = (id: string) => (id === 'ab-fullbody-v1' ? 'Open to Work' : id);
 		expect(weekChangeLine({ programme: 'ab-fullbody-v1', blocks: [{ block: 'yoga', on: true }, { block: 'mob', on: true }, { block: 'run', on: true }] }, name)).toBe(
-			'switched to Open to Work · yoga, stretch, run on'
+			'switched to Open to Work · yoga, stretch, cardio on'
 		);
-		expect(weekChangeLine({ blocks: [{ block: 'run', on: false }] }, name)).toBe('run off');
+		expect(weekChangeLine({ blocks: [{ block: 'run', on: false }] }, name)).toBe('cardio off');
 		expect(weekChangeLine({ blocks: [{ block: 'lift', on: false }] }, name)).toBe('strength off');
-		expect(weekChangeLine({ blocks: [{ block: 'run', on: true }, { block: 'lift', on: true }] }, name)).toBe('run, strength on');
-		expect(weekChangeLine({ blocks: [], goals: [{ practice: 'lift', sessions: 4 }, { practice: 'run', sessions: 3, minutes: 35 }] }, name)).toBe('strength 4 a week · run 3 a week · 35 min');
-		expect(weekChangeLine({ blocks: [], goals: [{ practice: 'lift', sessions: 3, floor: 1 }] }, name)).toBe('strength 3 a week · 1 on the floor');
+		expect(weekChangeLine({ blocks: [{ block: 'run', on: true }, { block: 'lift', on: true }] }, name)).toBe('cardio, strength on');
+		expect(weekChangeLine({ blocks: [], goals: [{ practice: 'lift', sessions: 4 }, { practice: 'run', sessions: 3, minutes: 35 }] }, name)).toBe('strength 4 a week · cardio 3 a week · 35 min');
+		expect(weekChangeLine({ blocks: [], goals: [{ practice: 'lift', sessions: 3, floor: 1 }] }, name)).toBe('strength 3 a week · 1 at home');
 		expect(weekChangeLine({ blocks: [{ block: 'yoga', on: false }], goals: [{ practice: 'mob', sessions: 5 }] }, name)).toBe('yoga off · stretch 5 a week');
 		expect(goalLabel({ sessions: 2 })).toBe('2 a week');
 		expect(goalHint(3, 3)).toBe('The programme’s cadence. Change it and Today follows your number.');
 		expect(goalHint(3, 4)).toBe('The programme says 3 a week — your goal is 4.');
-		expect(['lift', 'yoga', 'mob', 'run'].map((p) => practiceLabel(p as never))).toEqual(['strength', 'yoga', 'stretch', 'run']);
-		expect(weekChangeLine({ programme: 'her-12-v1', blocks: [{ block: 'yoga', on: false }, { block: 'run', on: true }] }, name)).toBe('switched to her-12-v1 · run on · yoga off');
+		expect(['lift', 'yoga', 'mob', 'run'].map((p) => practiceLabel(p as never))).toEqual(['strength', 'yoga', 'stretch', 'cardio']);
+		expect(weekChangeLine({ programme: 'her-12-v1', blocks: [{ block: 'yoga', on: false }, { block: 'run', on: true }] }, name)).toBe('switched to her-12-v1 · cardio on · yoga off');
 		expect(weekHead(11, 340)).toBe('11 sessions a week · about 5.5 h');
 		expect(weekHead(2, 80)).toBe('2 sessions a week · about 80 min');
 	});
@@ -215,14 +215,14 @@ describe('monthLine — a month of the Ledger, folded to one line', () => {
 
 describe('v3 — the cell, the card, the pace, the when', () => {
 	it('gives each discipline a letter and a legend', () => {
-		expect((['lift', 'yoga', 'mobility', 'run', 'bodyweight'] as const).map(disciplineLetter).join('')).toBe('LYSRF');
-		expect(cellLegend(['lift', 'yoga', 'mobility', 'run', 'bodyweight'])).toBe('L lift · Y yoga · S stretch · R run · F floor · today outlined');
+		expect((['lift', 'yoga', 'mobility', 'run', 'box', 'bodyweight'] as const).map(disciplineLetter).join('')).toBe('LYSRXB');
+		expect(cellLegend(['lift', 'yoga', 'mobility', 'run', 'box', 'bodyweight'])).toBe('L lift · Y yoga · S stretch · R run · X boxing · B bodyweight · today outlined');
 		expect(cellLegend(['lift'])).toBe('L lift · today outlined');
 		expect(dayMarks(['yoga', 'lift'])).toEqual([{ letter: 'Y', ink: 'stone' }, { letter: 'L', ink: 'volt' }]);
-		expect(dayMarks(['mobility', 'run', 'bodyweight']).map((m) => m.ink)).toEqual(['white', 'ink', 'hatch']);
+		expect(dayMarks(['mobility', 'run', 'box', 'bodyweight']).map((m) => m.ink)).toEqual(['white', 'ink', 'red', 'hatch']);
 	});
 	it('names a picker’s groups by the practice they pay', () => {
-		expect((['lift', 'bodyweight', 'yoga', 'mobility', 'run'] as const).map(groupLabel)).toEqual(['Strength · gym', 'Strength · floor', 'Yoga', 'Stretch', 'Run']);
+		expect((['lift', 'bodyweight', 'yoga', 'mobility', 'run'] as const).map(groupLabel)).toEqual(['Strength · gym', 'Strength · home', 'Yoga', 'Stretch', 'Run']);
 	});
 	it('captions the card by the week it pays', () => {
 		expect(dealCaption({ due: true }, 'Strength', 1, 3)).toBe('Due · Strength · 1 of 3 this week');

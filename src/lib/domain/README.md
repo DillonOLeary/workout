@@ -1,4 +1,4 @@
-# The domain — six rules, and the boundary they read through
+# The domain — six rules, what shows, and the boundary they read through
 
 Everything under `src/lib/domain/` is pure ([projections.ts](projections.ts) is the read model — sessions, entries, the switches, the calendar — and [week.ts](week.ts) the rules over it): no I/O, `now` is always an argument, and
 the only input is the event stream read through the upcaster. A screen never
@@ -30,8 +30,9 @@ order). No discipline is privileged — a lift rises because it is owed. In a po
 only the **turn** carries what is owed; the other way to pay the same week is
 dealt too, still marked due, and never above anything owed. A cycle that names
 a **class** (`class` on the cycle — yoga's is the studio) deals it the same way:
-the class is the turn, the cycle's next routine is dealt behind it, and a class
-never turns the cycle. Each candidate carries its one-line reason (`whyLine`), the week it pays (`week`) and whether it
+the class is the turn, the cycle's next routine is dealt behind it, and that class
+never turns the cycle. A cycle may also list a class among its routines (cardio's
+boxing), and that one takes its turn like any of them. Each candidate carries its one-line reason (`whyLine`), the week it pays (`week`) and whether it
 is its pool's turn.
 
 ## next — `nextInCycle(events, plan, cycle)` in [week.ts](week.ts)
@@ -69,13 +70,21 @@ session in progress left out. `nextSet` is the same rule inside a session.
 ## split — `turnOf(events, plan, cycle, now)` in [week.ts](week.ts), over `FLOOR` in [plans.ts](plans.ts)
 
 Strength is two cycles in one pool: the programme's gym routines and the floor
-(four Darebee cards and a band day, `standsInFor: 'lift'`). A strength goal says
+(one short routine at home, `standsInFor: 'lift'`; the screens call it home). A strength goal says
 how many sessions a week and how many of them are on the floor; `composePlan`
 makes the floor's share its target and the gym's the rest. The **turn** goes to
 the cycle furthest behind its own share this week — level, to the one done
 longer ago, then plan order — and a share of none never has it: at 0 on the
 floor the floor is a fallback one tap away, at all of them the gym is. The pool
 follows the lift's switch and is never switched itself.
+
+## shown — `tuckedAway(events, plan, now)` in [week.ts](week.ts)
+
+A routine or class marked `rare` is kept off Today's list until a session of it is
+**finished**, and for `RECENT_DAYS` (eight weeks) after that; then it is off again.
+Derived, never stored. It hides an option, never a debt: what is owed, dealt and
+counted does not read it. A `retired` one is a name for old sessions and is never
+offered at all.
 
 ## The boundary
 

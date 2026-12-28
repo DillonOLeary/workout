@@ -1,9 +1,9 @@
 import type { LedgerEvent, Workout } from './events';
 import { disciplineLabel, levelLine, setsPhrase } from './labels';
-import { CLASS_MINUTES, cycleDisciplines, levelsOf, routineGroups, routineTitle, type Cycle, type Discipline, type Exercise, type Plan } from './plan';
+import { cycleDisciplines, levelsOf, routineGroups, routineTitle, type Cycle, type Discipline, type Exercise, type Plan } from './plan';
 import { REENTRY_DAYS, REENTRY_WARN_DAYS, daysUntilReentry, nextRounds, roundsDone, suggest } from './progression';
 import { historyFor, projectSessions, sessionEntries, type SessionView } from './projections';
-import { estimateMinutes, sessionSteps } from './steps';
+import { workoutMinutes } from './steps';
 
 /**
  * The week's rules over the read model: owed (`weekProgress`), next (`nextInCycle`), a circuit's level (`roundsFor`), a pool's turn (`turnOf`)
@@ -132,7 +132,9 @@ export function queue(events: LedgerEvent[], plan: Plan, now: number): Candidate
 		const lastIn = lastCounted(sessions, plan, cycle);
 		const stale = staleTier(lastIn ? (now - Date.parse(lastIn.at)) / DAY : null, target);
 		const pooled = turnOf(events, plan, cycle, now).id === cycle.id;
-		const deal = (routine: string, turn: boolean, minutes: number, rounds?: number) => {
+		const deal = (routine: string, turn: boolean, rounds?: number) => {
+			const workout = rounds === undefined ? { routine } : { routine, rounds };
+			const minutes = workoutMinutes(plan, workout);
 			// parsePlan: a cycle names only routines and a class the plan has, and every one has its info
 			const { discipline, title } = plan.routineInfo[routine];
 			const levels = levelsOf(plan, routine);
@@ -142,16 +144,15 @@ export function queue(events: LedgerEvent[], plan: Plan, now: number): Candidate
 			const score = (turn && target > 0 ? 1e8 : 0) + (turn ? shortfall : 0) * 1e6 + stale * 1e3 + shorter;
 			scored.push({
 				c: {
-					cycle: cycle.id, workout: rounds === undefined ? { routine } : { routine, rounds }, discipline, title, why,
+					cycle: cycle.id, workout, discipline, title, why,
 					minutes, score, due: shortfall > 0, week: poolRoot(plan, cycle).id, turn
 				},
 				order
 			});
 		};
-		if (cycle.class) deal(cycle.class, pooled, CLASS_MINUTES);
+		if (cycle.class) deal(cycle.class, pooled);
 		const routine = nextInCycle(events, plan, cycle);
-		const rounds = roundsFor(events, plan, routine);
-		deal(routine, pooled && !cycle.class, estimateMinutes(sessionSteps(plan, rounds === undefined ? { routine } : { routine, rounds })), rounds);
+		deal(routine, pooled && !cycle.class, roundsFor(events, plan, routine));
 	}
 	return scored.sort((a, b) => b.c.score - a.c.score || a.order - b.order).map((s) => s.c);
 }
@@ -169,17 +170,20 @@ export type PracticeRow = {
 
 /**
  * The deal by practice, for one list of everything you can do or log: the routine groups (`routineGroups`) that pay one week merged into
- * one row — the gym and the floor are strength — headed by its best-ranked candidate, the rows in the deal's order; what is switched off after.
+ * one row — the gym and home are strength — headed by its best-ranked candidate, the rows in the deal's order; what is switched off after.
+ * `tucked` keys (`tuckedAway`) are left out, and a row of nothing else with them.
  */
-export function dealByGroup(deck: Candidate[], plan: Plan): PracticeRow[] {
+export function dealByGroup(deck: Candidate[], plan: Plan, tucked: readonly string[] = []): PracticeRow[] {
 	const rows: (PracticeRow & { rank: number })[] = [];
 	for (const g of routineGroups(plan)) {
+		const keys = g.keys.filter((k) => !tucked.includes(k));
+		if (!keys.length) continue;
 		const own = plan.cycles.find((c) => cycleDisciplines(plan, c).includes(g.discipline));
 		const week = own ? poolRoot(plan, own).id : g.discipline;
 		let row = rows.find((r) => r.week === week);
 		if (!row) rows.push((row = { week, disciplines: [], keys: [], on: g.on, rank: Infinity }));
 		row.disciplines.push(g.discipline);
-		row.keys.push(...g.keys);
+		row.keys.push(...keys);
 	}
 	for (const row of rows) {
 		// a merged row reads routines first — the gym's, then the floor's — and its classes after
@@ -189,6 +193,17 @@ export function dealByGroup(deck: Candidate[], plan: Plan): PracticeRow[] {
 		row.rank = row.on ? (at >= 0 ? at : deck.length) : Infinity;
 	}
 	return rows.sort((a, b) => a.rank - b.rank).map(({ rank: _, ...r }) => r);
+}
+
+/** Days a thing you did stays on the week's list — eight weeks. */
+export const RECENT_DAYS = 56;
+/**
+ * The occasional things (`rare`) you have not done lately: Today keeps them out of the week's list, one tap away. Derived, never stored:
+ * finish one and it is on the list; leave it for `RECENT_DAYS` and it is off again.
+ */
+export function tuckedAway(events: LedgerEvent[], plan: Plan, now: number): string[] {
+	const recent = new Set(projectSessions(events).filter((s) => s.finished && Date.parse(s.at) > now - RECENT_DAYS * DAY).map((s) => s.workout.routine));
+	return Object.keys(plan.routineInfo).filter((r) => plan.routineInfo[r].rare && !recent.has(r));
 }
 
 /** The week so far: every session in the trailing seven days against everything the on cycles ask, and which of them are behind. */

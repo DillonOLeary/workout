@@ -53,13 +53,9 @@
 			},
 			{
 				"id": "floor",
-				"title": "Floor",
+				"title": "Home",
 				"routines": [
-					"invicta",
-					"back-in-action",
-					"giant",
-					"bands",
-					"orc"
+					"home"
 				],
 				"target": 1,
 				"standsInFor": "lift"
@@ -71,23 +67,24 @@
 					"hips",
 					"spine"
 				],
-				"target": 2,
+				"target": 1,
 				"class": "studio"
 			},
 			{
 				"id": "mob",
 				"title": "Stretch",
 				"routines": [
-					"S",
-					"chest"
+					"flow",
+					"S"
 				],
-				"target": 3
+				"target": 2
 			},
 			{
 				"id": "run",
-				"title": "Run",
+				"title": "Cardio",
 				"routines": [
-					"run"
+					"run",
+					"boxing"
 				],
 				"target": 2
 			}
@@ -107,12 +104,12 @@
 		{
 			"cycle": "yoga",
 			"done": 1,
-			"target": 2
+			"target": 1
 		},
 		{
 			"cycle": "mob",
 			"done": 2,
-			"target": 3
+			"target": 2
 		},
 		{
 			"cycle": "run",
@@ -127,7 +124,7 @@
 		},
 		{
 			"cycle": "floor",
-			"routine": "back-in-action"
+			"routine": "home"
 		},
 		{
 			"cycle": "yoga",
@@ -135,33 +132,17 @@
 		},
 		{
 			"cycle": "mob",
-			"routine": "chest"
+			"routine": "flow"
 		},
 		{
 			"cycle": "run",
-			"routine": "run"
+			"routine": "boxing"
 		}
 	],
 	"rounds": [
 		{
-			"routine": "invicta",
-			"rounds": 5
-		},
-		{
-			"routine": "back-in-action",
-			"rounds": 3
-		},
-		{
-			"routine": "giant",
+			"routine": "home",
 			"rounds": null
-		},
-		{
-			"routine": "bands",
-			"rounds": null
-		},
-		{
-			"routine": "orc",
-			"rounds": 3
 		}
 	],
 	"staleness": [
@@ -193,40 +174,40 @@
 				"routine": "A"
 			},
 			"discipline": "lift",
-			"title": "Squat & Shove",
-			"why": "3 days since Hinge & Haul",
-			"minutes": 48,
-			"score": 101001951,
+			"title": "Gym A: Squat & Row",
+			"why": "3 days since Gym B: Deadlift & Pulldown",
+			"minutes": 38,
+			"score": 101001961,
 			"due": true,
 			"week": "lift",
 			"turn": true
 		},
 		{
-			"cycle": "mob",
+			"cycle": "run",
 			"workout": {
-				"routine": "chest"
+				"routine": "boxing"
 			},
-			"discipline": "mobility",
-			"title": "Back, Chest & Hips",
-			"why": "1 day since Legs & Hips",
-			"minutes": 11,
-			"score": 101000988,
+			"discipline": "box",
+			"title": "Boxing class",
+			"why": "2 days since Easy run",
+			"minutes": 60,
+			"score": 101000939,
 			"due": true,
-			"week": "mob",
+			"week": "run",
 			"turn": true
 		},
 		{
-			"cycle": "run",
+			"cycle": "mob",
 			"workout": {
-				"routine": "run"
+				"routine": "flow"
 			},
-			"discipline": "run",
-			"title": "Easy run",
-			"why": "2 days since Easy run",
-			"minutes": 52,
-			"score": 101000947,
-			"due": true,
-			"week": "run",
+			"discipline": "mobility",
+			"title": "Stretch: Moving Flow",
+			"why": "1 day since Stretch: Long Holds",
+			"minutes": 7,
+			"score": 100000992,
+			"due": false,
+			"week": "mob",
 			"turn": true
 		},
 		{
@@ -238,22 +219,21 @@
 			"title": "Yoga class",
 			"why": "Yoga class today",
 			"minutes": 60,
-			"score": 101000939,
-			"due": true,
+			"score": 100000939,
+			"due": false,
 			"week": "yoga",
 			"turn": true
 		},
 		{
 			"cycle": "floor",
 			"workout": {
-				"routine": "back-in-action",
-				"rounds": 3
+				"routine": "home"
 			},
 			"discipline": "bodyweight",
-			"title": "Back in Action",
-			"why": "Level I · 3 rounds · 3 days since Hinge & Haul",
-			"minutes": 26,
-			"score": 1973,
+			"title": "Home: Push-ups, Squats & Rows",
+			"why": "3 days since Gym B: Deadlift & Pulldown",
+			"minutes": 13,
+			"score": 1986,
 			"due": true,
 			"week": "lift",
 			"turn": false
@@ -264,23 +244,29 @@
 				"routine": "hips"
 			},
 			"discipline": "yoga",
-			"title": "Hips & Hamstrings",
+			"title": "Yoga at home: Hips",
 			"why": "Yoga class today",
 			"minutes": 18,
 			"score": 981,
-			"due": true,
+			"due": false,
 			"week": "yoga",
 			"turn": false
 		}
 	],
+	"tucked": [
+		"strength",
+		"climb",
+		"aerial",
+		"hips",
+		"spine",
+		"sculpt"
+	],
 	"tally": {
 		"done": 7,
-		"asked": 11,
+		"asked": 9,
 		"gaps": [
 			"strength",
-			"yoga",
-			"stretch",
-			"run"
+			"cardio"
 		]
 	},
 	"load": [
@@ -347,25 +333,7 @@
 			}
 		},
 		{
-			"exercise": "Band Face Pull",
-			"suggestion": {
-				"kind": "count",
-				"sets": [
-					{
-						"count": 20,
-						"reason": "ceiling"
-					},
-					{
-						"count": 18,
-						"reason": "hold"
-					}
-				],
-				"ceiling": false,
-				"daysSince": 9.208333333333334
-			}
-		},
-		{
-			"exercise": "Lat Pulldown",
+			"exercise": "Seated Row",
 			"suggestion": {
 				"kind": "load",
 				"sets": [
@@ -392,38 +360,7 @@
 				"up": false,
 				"down": false,
 				"weight": 65,
-				"daysSince": 54.208333333333336
-			}
-		},
-		{
-			"exercise": "Romanian Deadlift",
-			"suggestion": {
-				"kind": "load",
-				"sets": [
-					{
-						"weight": 40,
-						"reason": "start",
-						"reps": 6,
-						"missed": false
-					},
-					{
-						"weight": 40,
-						"reason": "start",
-						"reps": 6,
-						"missed": false
-					},
-					{
-						"weight": 40,
-						"reason": "start",
-						"reps": 6,
-						"missed": false
-					}
-				],
-				"reason": "start",
-				"up": false,
-				"down": false,
-				"weight": 40,
-				"daysSince": null
+				"daysSince": 56.208333333333336
 			}
 		},
 		{
@@ -480,34 +417,34 @@
 			}
 		},
 		{
-			"exercise": "KB Deadlift",
+			"exercise": "Romanian Deadlift",
 			"suggestion": {
 				"kind": "load",
 				"sets": [
 					{
-						"weight": 70,
-						"reason": "increase",
+						"weight": 40,
+						"reason": "start",
 						"reps": 6,
 						"missed": false
 					},
 					{
-						"weight": 62,
-						"reason": "hold",
-						"reps": 11,
+						"weight": 40,
+						"reason": "start",
+						"reps": 6,
 						"missed": false
 					},
 					{
-						"weight": 62,
-						"reason": "hold",
+						"weight": 40,
+						"reason": "start",
 						"reps": 6,
-						"missed": true
+						"missed": false
 					}
 				],
-				"reason": "increase",
-				"up": true,
+				"reason": "start",
+				"up": false,
 				"down": false,
-				"weight": 70,
-				"daysSince": 3.2083333333333335
+				"weight": 40,
+				"daysSince": null
 			}
 		},
 		{
@@ -542,7 +479,7 @@
 			}
 		},
 		{
-			"exercise": "Seated Row",
+			"exercise": "Lat Pulldown",
 			"suggestion": {
 				"kind": "load",
 				"sets": [
@@ -569,7 +506,7 @@
 				"up": false,
 				"down": false,
 				"weight": 65,
-				"daysSince": 56.208333333333336
+				"daysSince": 54.208333333333336
 			}
 		},
 		{
@@ -604,37 +541,6 @@
 			}
 		},
 		{
-			"exercise": "Leg Curl",
-			"suggestion": {
-				"kind": "load",
-				"sets": [
-					{
-						"weight": 70,
-						"reason": "increase",
-						"reps": 10,
-						"missed": false
-					},
-					{
-						"weight": 70,
-						"reason": "increase",
-						"reps": 10,
-						"missed": false
-					},
-					{
-						"weight": 70,
-						"reason": "increase",
-						"reps": 10,
-						"missed": false
-					}
-				],
-				"reason": "increase",
-				"up": true,
-				"down": false,
-				"weight": 70,
-				"daysSince": 3.2083333333333335
-			}
-		},
-		{
 			"exercise": "Copenhagen Plank",
 			"suggestion": {
 				"kind": "count",
@@ -653,69 +559,59 @@
 			}
 		},
 		{
-			"exercise": "Body Rows",
+			"exercise": "Push-up",
 			"suggestion": {
 				"kind": "count",
 				"sets": [
 					{
-						"count": 1,
-						"reason": "start"
+						"count": 8,
+						"reason": "increase"
 					},
 					{
-						"count": 1,
-						"reason": "start"
+						"count": 8,
+						"reason": "increase"
 					},
 					{
-						"count": 1,
-						"reason": "start"
+						"count": 8,
+						"reason": "increase"
 					}
 				],
 				"ceiling": false,
-				"daysSince": null
+				"daysSince": 5.208333333333333,
+				"variant": {
+					"name": "Push-up",
+					"rung": 1,
+					"promoted": true,
+					"top": false
+				}
 			}
 		},
 		{
-			"exercise": "Shoulder Presses",
+			"exercise": "Split Squat",
 			"suggestion": {
 				"kind": "count",
 				"sets": [
 					{
-						"count": 1,
-						"reason": "start"
+						"count": 10,
+						"reason": "hold"
 					},
 					{
-						"count": 1,
-						"reason": "start"
+						"count": 9,
+						"reason": "hold"
 					},
 					{
-						"count": 1,
-						"reason": "start"
+						"count": 8,
+						"reason": "hold"
 					}
 				],
 				"ceiling": false,
-				"daysSince": null
-			}
-		},
-		{
-			"exercise": "Push-ups to Failure",
-			"suggestion": {
-				"kind": "count",
-				"sets": [
-					{
-						"count": 1,
-						"reason": "start"
-					},
-					{
-						"count": 1,
-						"reason": "start"
-					},
-					{
-						"count": 1,
-						"reason": "start"
-					}
-				],
-				"ceiling": false,
-				"daysSince": null
+				"daysSince": 5.208333333333333,
+				"variant": {
+					"name": "Split squat",
+					"rung": 0,
+					"promoted": false,
+					"top": false
+				}
 			}
 		},
 		{
@@ -738,84 +634,6 @@
 				],
 				"ceiling": false,
 				"daysSince": null
-			}
-		},
-		{
-			"exercise": "Single-leg RDL Reach",
-			"suggestion": {
-				"kind": "count",
-				"sets": [
-					{
-						"count": 8,
-						"reason": "start"
-					},
-					{
-						"count": 8,
-						"reason": "start"
-					},
-					{
-						"count": 8,
-						"reason": "start"
-					}
-				],
-				"ceiling": false,
-				"daysSince": null,
-				"variant": {
-					"name": "Single-leg RDL reach",
-					"rung": 0,
-					"promoted": false,
-					"top": false
-				}
-			}
-		},
-		{
-			"exercise": "Single-leg Hip Bridge",
-			"suggestion": {
-				"kind": "count",
-				"sets": [
-					{
-						"count": 10,
-						"reason": "start"
-					},
-					{
-						"count": 10,
-						"reason": "start"
-					},
-					{
-						"count": 10,
-						"reason": "start"
-					}
-				],
-				"ceiling": false,
-				"daysSince": null,
-				"variant": {
-					"name": "Single-leg hip bridge",
-					"rung": 0,
-					"promoted": false,
-					"top": false
-				}
-			}
-		},
-		{
-			"exercise": "Hollow Hold",
-			"suggestion": {
-				"kind": "count",
-				"sets": [
-					{
-						"count": 30,
-						"reason": "increase"
-					},
-					{
-						"count": 30,
-						"reason": "increase"
-					},
-					{
-						"count": 20,
-						"reason": "hold"
-					}
-				],
-				"ceiling": false,
-				"daysSince": 5.208333333333333
 			}
 		}
 	],

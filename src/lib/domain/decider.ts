@@ -101,7 +101,7 @@ export const decide = (command: LedgerCommand, state: LedgerState): LedgerEvent[
 			if (state.activeSession)
 				throw new IllegalStateError('A session is already in progress — finish it first.');
 			const { session, plan, at, discipline } = command.data;
-			if (!isDiscipline(discipline)) throw new ValidationError('A session says what it is: lift, yoga, bodyweight, mobility or run.');
+			if (!isDiscipline(discipline)) throw new ValidationError('A session says what it is: lift, yoga, bodyweight, mobility, run or box.');
 			checkRounds(command.data.rounds);
 			return [{ type: 'SessionStarted', data: { session, plan, at, mode: 'live', discipline, ...workoutOf(command.data) } }];
 		}
@@ -132,7 +132,7 @@ export const decide = (command: LedgerCommand, state: LedgerState): LedgerEvent[
 		case 'LogAfter': {
 			const { session, plan, discipline, startAt, at, entries } = command.data;
 			if (!entries.length) throw new ValidationError('Nothing to log.');
-			if (!isDiscipline(discipline)) throw new ValidationError('A session says what it is: lift, yoga, bodyweight, mobility or run.');
+			if (!isDiscipline(discipline)) throw new ValidationError('A session says what it is: lift, yoga, bodyweight, mobility, run or box.');
 			if (state.started.includes(session)) throw new IllegalStateError('That session is already in the ledger.');
 			if (Date.parse(startAt) > Date.parse(at)) throw new ValidationError('A session cannot end before it starts.');
 			checkRounds(command.data.rounds);

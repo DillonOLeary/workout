@@ -4,7 +4,7 @@ import { countOf } from './measure';
 import type { Discipline, Exercise, Plan } from './plan';
 import { suggest } from './progression';
 import { activeProgramme, goals, historyFor, monthGrid, practicesOn, projectSessions, restSeconds, sessionEntries, weekChanges, weekStrip } from './projections';
-import { dealByGroup, nextInCycle, poolOf, queue, roundsFor, staleness, turnOf, weekProgress, weekTally } from './week';
+import { RECENT_DAYS, dealByGroup, nextInCycle, poolOf, queue, roundsFor, staleness, tuckedAway, turnOf, weekProgress, weekTally } from './week';
 import { upcastAll } from './upcast';
 
 const DAY = 86400000;
@@ -306,6 +306,38 @@ describe('queue — one candidate per cycle, ranked', () => {
 		expect(weekProgress(once, yoga, yoga.cycles[0], NOW)).toEqual({ done: 1, target: 2 });
 		expect(queue(once, yoga, NOW)[0]).toMatchObject({ workout: { routine: 'studio' }, why: '1 day since Yoga class' });
 		expect(nextInCycle(once, yoga, yoga.cycles[0])).toBe('Y'); // a class never turns the cycle
+	});
+	it('turns a cycle through a class it lists like any routine — a run, then boxing, then a run', () => {
+		const cardio: Plan = {
+			...plan,
+			cycles: [{ id: 'run', title: 'Cardio', routines: ['run', 'boxing'], target: 2 }],
+			routineInfo: { ...plan.routineInfo, boxing: { title: 'Boxing class', discipline: 'box' } }
+		};
+		const [cycle] = cardio.cycles;
+		expect(nextInCycle([], cardio, cycle)).toBe('run');
+		const ran = did('r', 'run', 'run', 3);
+		expect(queue(ran, cardio, NOW)[0]).toMatchObject({ workout: { routine: 'boxing' }, title: 'Boxing class', discipline: 'box', minutes: 60, due: true });
+		const both = [...ran, ...did('x', 'boxing', 'box', 1)];
+		expect(nextInCycle(both, cardio, cycle)).toBe('run');
+		expect(weekProgress(both, cardio, cycle, NOW)).toEqual({ done: 2, target: 2 });
+		expect(dealByGroup(queue(both, cardio, NOW), cardio)[0]).toMatchObject({ week: 'run', keys: ['run', 'boxing'] });
+	});
+	it('tucks an occasional thing away until it is done, and again eight weeks after', () => {
+		const week: Plan = {
+			...plan,
+			routineInfo: { ...plan.routineInfo, climb: { title: 'Climbing', discipline: 'bodyweight', rare: true }, sculpt: { title: 'Sculpt', discipline: 'yoga', rare: true } }
+		};
+		const climbed = (daysAgo: number) => tuckedAway(did('c', 'climb', 'bodyweight', daysAgo), week, NOW);
+		expect(tuckedAway([], week, NOW)).toEqual(['climb', 'sculpt']);
+		expect(climbed(1)).toEqual(['sculpt']);
+		expect(climbed(RECENT_DAYS - 1)).toEqual(['sculpt']);
+		expect(climbed(RECENT_DAYS + 1)).toEqual(['climb', 'sculpt']);
+		expect(tuckedAway(did('c', 'climb', 'bodyweight', 1).filter((e) => e.type !== 'SessionFinished'), week, NOW)).toEqual(['climb', 'sculpt']); // opened is not done
+		const deck = queue([], week, NOW);
+		const keys = (tucked: string[]) => dealByGroup(deck, week, tucked).flatMap((r) => r.keys);
+		expect(keys([])).toEqual(expect.arrayContaining(['climb', 'sculpt']));
+		expect(keys(['climb', 'sculpt'])).not.toContain('climb');
+		expect(dealByGroup(deck, week, ['climb', 'sculpt']).map((r) => r.week)).not.toContain('yoga'); // nothing left in the row, no row
 	});
 	it('lays the deal out by practice — the gym and the floor one row, headed by the best candidate, in the deal’s order, what is off last', () => {
 		const week = { ...plan, cycles: plan.cycles.filter((c) => c.id !== 'mob') };
