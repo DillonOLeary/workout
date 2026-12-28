@@ -31,6 +31,8 @@ type ExerciseBase = {
 	rest?: number;
 	/** as many as you can: `lo` is the least that counts, `hi` only the dial's ceiling — reps that progress by count */
 	max?: boolean;
+	/** a timed move: kept going for its seconds, never held still — the clock is a hold's, the words are not */
+	moves?: true;
 };
 
 /** The legal kind/progress pairings, and only these — anything else fails parsePlan. */
@@ -43,14 +45,16 @@ export type Exercise = Loaded | Held | Counted | RunEx;
 export type Kind = Exercise['kind'];
 
 /**
- * One line of a warm-up or cooldown: an instruction you tick, a countdown by the second (`each` = once per side) or by the minute,
- * a line you tick after N reps — or a stretch from the catalogue, which walks as holds and logs like one.
+ * One line of a warm-up or cooldown: an instruction you tick (with `text`, the words to show and `name` the figure to show), a countdown
+ * by the second (`each` = once per side) or by the minute, a line you tick after N reps — or a stretch from the catalogue, which walks as
+ * holds and logs like one. `note` says how it is done.
  */
 export type PrepItem =
 	| string
-	| { name: string; seconds: number; each?: boolean }
-	| { name: string; minutes: number }
-	| { name: string; reps: number; each?: boolean }
+	| { name: string; text: string; note?: string }
+	| { name: string; seconds: number; each?: boolean; note?: string }
+	| { name: string; minutes: number; note?: string }
+	| { name: string; reps: number; each?: boolean; note?: string }
 	| Exercise;
 /** the cooldown lines that are stretches: they log as holds, land in the receipt, and are found by name */
 export const isStretchLine = (item: PrepItem): item is Exercise => typeof item !== 'string' && 'kind' in item;
@@ -260,7 +264,7 @@ const withGoal = (c: Cycle, goal: Goal | undefined): Cycle => (goal ? { ...c, ta
 
 /** A timed prep item's countdown, in seconds; 0 for a line you tick; a stretch's is one hold. */
 export const prepSeconds = (item: PrepItem): number =>
-	typeof item === 'string' || 'reps' in item ? 0 : 'kind' in item ? item.hi : 'seconds' in item ? item.seconds : item.minutes * 60;
+	typeof item === 'string' || 'reps' in item || 'text' in item ? 0 : 'kind' in item ? item.hi : 'seconds' in item ? item.seconds : item.minutes * 60;
 
 type Raw = Record<string, unknown>;
 const isObj = (v: unknown): v is Raw => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -271,13 +275,16 @@ function parsePrepItem(v: unknown, where: string): PrepItem {
 	if (typeof v === 'string') return v;
 	if (isObj(v) && v.kind !== undefined) return parseExercise(v, where);
 	if (isObj(v) && typeof v.name === 'string' && v.name) {
-		const keys = ['seconds', 'minutes', 'reps'].filter((k) => v[k] !== undefined);
+		const keys = ['seconds', 'minutes', 'reps', 'text'].filter((k) => v[k] !== undefined);
 		if (v.each !== undefined && typeof v.each !== 'boolean') throw new Error(`${where} "${v.name}" each must be a boolean`);
+		if (v.note !== undefined && typeof v.note !== 'string') throw new Error(`${where} "${v.name}" note must be a string`);
 		if (keys.length === 1) {
+			const note = v.note !== undefined ? { note: v.note as string } : {};
 			const each = v.each !== undefined ? { each: v.each as boolean } : {};
-			if (positive(v.seconds)) return { name: v.name, seconds: v.seconds, ...each };
-			if (positive(v.minutes) && v.each === undefined) return { name: v.name, minutes: v.minutes };
-			if (positive(v.reps) && Number.isInteger(v.reps)) return { name: v.name, reps: v.reps, ...each };
+			if (positive(v.seconds)) return { name: v.name, seconds: v.seconds, ...each, ...note };
+			if (positive(v.minutes) && v.each === undefined) return { name: v.name, minutes: v.minutes, ...note };
+			if (positive(v.reps) && Number.isInteger(v.reps)) return { name: v.name, reps: v.reps, ...each, ...note };
+			if (typeof v.text === 'string' && v.text && v.each === undefined) return { name: v.name, text: v.text, ...note };
 		}
 	}
 	throw new Error(`${where} must be a string or a list of strings and timed or counted items`);
@@ -343,6 +350,7 @@ function parseExercise(raw: unknown, routine: string): Exercise {
 	if (e.note !== undefined && typeof e.note !== 'string') throw new Error(`"${name}" note must be a string`);
 	if (e.why !== undefined && typeof e.why !== 'string') throw new Error(`"${name}" why must be a string`);
 	if (e.rest !== undefined && !positive(e.rest)) throw new Error(`"${name}" rest must be a positive number of seconds`);
+	if (e.moves !== undefined && (e.moves !== true || e.kind !== 'hold')) throw new Error(`"${name}" moves is true or absent, and only on a timed exercise`);
 	if (e.max !== undefined && e.max !== true) throw new Error(`"${name}" max is true or absent`);
 	const base: ExerciseBase = {
 		name,
@@ -355,7 +363,8 @@ function parseExercise(raw: unknown, routine: string): Exercise {
 		...(e.note !== undefined ? { note: e.note as string } : {}),
 		...(e.why !== undefined ? { why: e.why as string } : {}),
 		...(e.rest !== undefined ? { rest: e.rest as number } : {}),
-		...(e.max ? { max: true } : {})
+		...(e.max ? { max: true } : {}),
+		...(e.moves ? { moves: true as const } : {})
 	};
 	if (base.lo > base.hi) throw new Error(`"${name}" lo must not exceed hi`);
 	if (base.side === 'sets' && base.sets % 2 !== 0)

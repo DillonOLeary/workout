@@ -79,7 +79,7 @@
 		</Sheet>
 	</section>
 
-	<section><Caption>Slot</Caption><div class="rowx"><Slot exercise="Goblet Squat" /><Slot exercise="Easy run" /><Slot exercise="Pigeon" size={84} /><Slot exercise="Nothing here" size={84} /></div><Note size="sm">92px on the floor, 84px on Done. Two reps at tempo, then a breath; tap to replay. Every figure is on /figures.</Note></section>
+	<section><Caption>Slot</Caption><div class="rowx"><Slot exercise="Goblet Squat" /><Slot exercise="Easy run" /><Slot exercise="Pigeon" flip /><Slot exercise="90/90 Switches" going /><Slot exercise="Nothing here" size={96} /></div><Note size="sm">116px on the floor, 96px on Done. Two reps at tempo, then a breath; tap to replay. The third is turned round for the second side; the fourth has a clock running and keeps going. Every figure is on /figures.</Note></section>
 </div>
 
 <style>

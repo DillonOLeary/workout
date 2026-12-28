@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { firstSentence } from './labels';
 import { BLOCKS, DEFAULT_PROGRAMMES, FLOOR, SHIPPED_PLANS } from './plans';
 import {
 	classKeys,
@@ -283,5 +284,31 @@ describe('composePlan — the week is one programme, its floor, and the practice
 		expect(programme.cycles.map((c) => [c.id, c.target])).toEqual([['lift', 2]]);
 		expect(Object.keys(programme.routines)).toEqual(['A', 'B']);
 		expect(BLOCKS.find((b) => b.id === 'run')!.routines.run[0]).toMatchObject({ lo: 30, hi: 30 });
+	});
+});
+
+describe('the words — what the floor shows of a note is its first sentence, so that has to be the instruction', () => {
+	const all = [...new Map(SHIPPED_PLANS.flatMap((p) => planExercises(p)).map((e) => [e.name + e.note, e])).values()];
+	it('every exercise says how in its first sentence, short enough for the floor, and what it is for behind it', () => {
+		for (const e of all) {
+			const first = firstSentence(e.note ?? '');
+			expect(first.split(' ').length, `${e.name}: "${first}"`).toBeGreaterThan(5);
+			expect(first.length, `${e.name}: "${first}"`).toBeLessThanOrEqual(135);
+			expect(first, e.name).not.toMatch(/^\d+ (slow )?breaths/);
+			expect(e.why, `${e.name} has no why`).toBeTruthy();
+			expect(e.equip, `${e.name} has no equip`).toBeTruthy();
+		}
+	});
+	it('every warm-up and cooldown line has a figure to show and says how it is done', () => {
+		for (const p of SHIPPED_PLANS) for (const [key, r] of Object.entries(p.routineInfo)) for (const line of [...(r.warmup ?? []), ...(r.cooldown ?? [])]) {
+			expect(typeof line, `${key}: ${JSON.stringify(line)}`).not.toBe('string');
+			if (typeof line !== 'string') expect(line.note, `${key}: ${line.name}`).toBeTruthy();
+		}
+	});
+	it('a line in its own words, a note on a line and a timed move survive the round trip through the store', () => {
+		const p = parsePlan({ ...liftPlan(goblet), warmup: [{ name: 'Walk', text: '5 min easy', note: 'Talk.' }, { name: 'Jog', seconds: 30, note: 'Slow.' }] });
+		expect(p.warmup).toEqual([{ name: 'Walk', text: '5 min easy', note: 'Talk.' }, { name: 'Jog', seconds: 30, note: 'Slow.' }]);
+		expect(() => parsePlan({ ...liftPlan(goblet), warmup: [{ name: 'Walk', text: 'x', reps: 3 }] })).toThrow(/warmup must be/);
+		expect(() => parsePlan(liftPlan({ ...goblet, moves: true }))).toThrow(/only on a timed exercise/);
 	});
 });

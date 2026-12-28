@@ -10,12 +10,12 @@
 	import { loadSkips, saveSkips } from '$lib/floor/skips';
 	import { watchOnline } from '$lib/net';
 	import { COOLDOWN_ITEM, WARMUP_ITEM } from '$lib/domain/events';
-	import { disciplineLabel, durationLabel, firstSentence, itemDose, levelNote, loadHint, loadShort, plannedValue, receiptLine, sessionNoun, setValue, setsLine } from '$lib/domain/labels';
+	import { disciplineLabel, durationLabel, firstSentence, gearLine, itemDose, levelNote, loadHint, loadShort, plannedValue, receiptLine, restOfNote, sessionNoun, setValue, setsLine } from '$lib/domain/labels';
 	import { countOf, isSet, loadOf, measureFor, type Measure } from '$lib/domain/measure';
 	import { cueFor, isFlow, levelsOf, progresses, routineTitle, type Exercise } from '$lib/domain/plan';
 	import { historyFor, lastEntryFor, sessionEntries } from '$lib/domain/projections';
 	import { anySetEarned, bumpCount, bumpLoad, nextSet, roundsDone, suggest, type Suggestion } from '$lib/domain/progression';
-	import { loggedOutside, restUntil, roundsOf, routineExercises, runStart, sessionProgress, sessionSections, sessionSteps, skipSpan, stepName, type Section, type Step } from '$lib/domain/steps';
+	import { loggedOutside, onSecondSide, restUntil, roundsOf, routineExercises, runStart, sessionProgress, sessionSections, sessionSteps, setWord, skipSpan, stepName, type Section, type Step } from '$lib/domain/steps';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -76,7 +76,7 @@
 	let weight = $state(0);
 	let reps = $state(0);
 	let editing = $state<string | null>(null);
-	let why = $state(false);
+	let more = $state(false);
 	// a look somewhere other than the next open step — the map, ‹ / ›, the arrow keys; the order waits where you left it
 	let peek = $state(false);
 	let mapOpen = $state(false);
@@ -163,7 +163,7 @@
 	function goTo(i: number, look = false) {
 		clock.cancel();
 		editing = null;
-		why = false;
+		more = false;
 		if (i < 0 || i >= steps.length) return;
 		stepI = i;
 		peek = look;
@@ -340,17 +340,17 @@
 	// the words on the screen
 	let sets = $derived(steps.filter((s) => s.kind === 'set'));
 	const rounds = roundsOf(plan, workout);
-	let holdsOnly = $derived(sets.every((s) => s.kind === 'set' && s.ex.kind === 'hold'));
+	let word = $derived(setWord(steps).toLowerCase());
 	let pos = $derived.by(() => {
 		if (!st || allDone) return 'done';
 		if (st.kind === 'set' && st.round) return `round ${st.round} of ${rounds}`;
-		if (st.kind === 'set') return `${holdsOnly ? 'hold' : 'set'} ${sets.indexOf(st) + 1} of ${sets.length}`;
+		if (st.kind === 'set') return `${word} ${sets.indexOf(st) + 1} of ${sets.length}`;
 		if (st.kind === 'run') return 'run';
 		const peers = steps.filter((s) => s.section === st.section);
 		return `${st.section.toLowerCase()} ${peers.indexOf(st) + 1} of ${peers.length}`;
 	});
-	let heading = $derived(!st ? 'Done' : st.kind === 'set' ? st.ex.name : st.section);
-	let cue = $derived(st?.kind === 'set' ? (st.ex.note ? firstSentence(st.ex.note) : '') : st?.kind === 'run' ? (st.ex.note ?? '') : (cueFor(plan, workout.routine) ?? ''));
+	let heading = $derived(!st ? 'Done' : st.kind === 'set' ? st.ex.name : (st.kind === 'prep' || st.kind === 'timed') && st.name ? st.name : st.section);
+	let cue = $derived(st?.kind === 'set' ? (st.ex.note ? firstSentence(st.ex.note) : '') : st?.kind === 'run' ? (st.ex.note ?? '') : (st?.note ?? cueFor(plan, workout.routine) ?? ''));
 	let loadLine = $derived.by(() => {
 		if (!ex) return '';
 		if (ex.kind === 'load') {
@@ -358,16 +358,22 @@
 			const was = last ? loadOf(last.sets[0]) : null;
 			// a weight that holds moves at the top of the range: say how many reps that is
 			const move = was === null ? 'first time' : weight > was ? `up from ${was}` : weight < was ? `down from ${was}` : `same as last time · ${ex.hi} moves it up`;
-			return `${loadShort(weight, ex)} · ${move}${s.kind === 'load' && s.reason !== 'start' ? ' · why?' : ''}`;
+			return `${loadShort(weight, ex)} · ${move}`;
 		}
-		if (ex.kind === 'hold') return `${reps}s · hold`;
-		return 'bodyweight';
+		if (ex.kind === 'hold') return `${reps}s · ${ex.moves ? 'keep moving' : 'hold'}`;
+		const s = suggestionFor(ex);
+		return (s.kind !== 'load' && s.variant?.name) || (gearLine(ex) ? ex.equip : 'Bodyweight');
 	});
 	let whyText = $derived.by(() => {
 		if (!ex) return '';
 		const s = suggestionFor(ex);
-		return loadHint(s, ex) ?? (last ? `Last time set 1 was ${countOf(last.sets[0])}, under the top of ${ex.hi}. Hit ${ex.hi} today and next time goes up.` : '');
+		if (s.kind !== 'load' || s.reason === 'start') return loadHint(s, ex) ?? '';
+		return `${whyLoad(s, ex)} Change it with −/+ if the rack disagrees.`;
 	});
+	const whyLoad = (s: Suggestion, ex: Exercise): string =>
+		loadHint(s, ex) ?? (last ? `Last time set 1 was ${countOf(last.sets[0])}, under the top of ${ex.hi}. Hit ${ex.hi} today and next time goes up.` : '');
+	// everything the first sentence leaves out, in the order you would ask: how, what weight, with what, what for
+	let details = $derived(ex ? [ex.note ? restOfNote(ex.note) : '', whyText, gearLine(ex)].filter(Boolean) : []);
 	let rows = $derived.by((): SetRow[] => {
 		if (!st) return [];
 		return steps.filter((s) => s.section === st.section).map((s): SetRow => {
@@ -398,7 +404,7 @@
 		const r = clock.running;
 		if (r) {
 			const left = clock.remaining ?? r.target;
-			return { value: r.target >= 60 ? mmss(left * 1000) : String(left), note: `${r.kind === 'hold' ? 'Hold' : st.kind === 'timed' ? st.name : 'Go'} · of ${durationLabel(r.target)}`, frac: left / r.target };
+			return { value: r.target >= 60 ? mmss(left * 1000) : String(left), note: `${r.kind === 'hold' ? (st.kind === 'set' && st.ex.moves ? 'Keep moving' : 'Hold') : st.kind === 'timed' ? st.name : 'Go'} · of ${durationLabel(r.target)}`, frac: left / r.target };
 		}
 		if (resting) return { value: String(restLeft), note: `Rest · of ${restTotal}s`, frac: restTotal ? restLeft / restTotal : 0 };
 		if (st.kind === 'run') return { value: mmss(runElapsed), note: `Run · of ${st.minutes} min`, frac: Math.max(0, 1 - runElapsed / (st.minutes * 60000)) };
@@ -429,7 +435,7 @@
 	let sessionMinutes = $derived(Math.max(1, Math.round(((entries.reduce((m, e) => Math.max(m, Date.parse(e.at)), 0) || now) - Date.parse(session.at)) / 60000)));
 	let doneNote = $derived.by(() => {
 		const up = exercises.filter((e) => e.kind === 'load' && anySetEarned(receiptSets(e.name), e)).map((e) => e.name);
-		const count = `${progress.sets} ${holdsOnly ? 'hold' : 'set'}${progress.sets === 1 ? '' : 's'}${runMinutes ? ` · ${runMinutes} min` : ''}.`;
+		const count = `${progress.sets} ${word}${progress.sets === 1 ? '' : 's'}${runMinutes ? ` · ${runMinutes} min` : ''}.`;
 		const levels = levelsOf(plan, workout.routine);
 		const level = levels && rounds ? `${levelNote(levels, rounds, roundsDone(routineExercises(plan, workout), rounds, entries))} ` : '';
 		return `${count} ${level}${up.length ? `${up.join(', ')} ${up.length === 1 ? 'goes' : 'go'} up next time.` : ''} ${receiptLine(sessionMinutes, entries.some((e) => e.item === WARMUP_ITEM), entries.some((e) => e.item === COOLDOWN_ITEM))}`;
@@ -471,16 +477,21 @@
 			{/if}
 
 			<div class="who">
-				<Slot exercise={figure} size={92} />
+				<Slot exercise={figure} size={116} flip={onSecondSide(st)} going={clock.active} />
 				<div class="words">
 					<Title size="md" caps as="h1">{heading}</Title>
 					{#if cue}<span class="cue">{cue}</span>{/if}
 					{#if ex}
-						{#if loadLine.endsWith('why?')}<Note size="sm" onclick={() => (why = !why)}>{loadLine}</Note>{:else}<Note size="sm">{loadLine}</Note>{/if}
+						<Note size="sm" onclick={() => (more = !more)}>{loadLine} · {more ? 'less' : 'more'}</Note>
 					{/if}
 				</div>
 			</div>
-			{#if why && whyText}<div class="why"><Note tone="ink">{whyText} Change it with −/+ if the rack disagrees.</Note></div>{/if}
+			{#if more && ex}
+				<div class="more">
+					{#each details as d (d)}<Note tone="ink">{d}</Note>{/each}
+					{#if ex.why}<Note tone="ink"><b>What it’s for.</b> {ex.why}</Note>{/if}
+				</div>
+			{/if}
 
 			<div class="table">
 				<SetTable {rows} {onpill} onretry={(k) => { const s = steps.find((x) => x.key === k); if (s) queue.retry(s); }} />
@@ -530,7 +541,7 @@
 			<div class="done">
 				<div class="donehead">
 					<Title size="lg" caps as="h1">Done</Title>
-					<Slot size={84} />
+					<Slot size={96} />
 				</div>
 				<Card pad={false}>
 					<div class="receipt">
@@ -603,14 +614,14 @@
 	.who { flex: none; display: flex; gap: 14px; align-items: center; }
 	.words { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 	.cue { font-size: 13px; line-height: 1.4; color: var(--slate); }
-	.why { flex: none; background: var(--volt-light); border-radius: 12px; padding: 10px 12px; }
+	.more { flex: none; display: flex; flex-direction: column; gap: 8px; background: var(--volt-light); border-radius: 12px; padding: 10px 12px; }
 	.table { flex: none; display: flex; flex-direction: column; gap: 6px; max-height: 42%; }
 	.table :global(.table) { overflow-y: auto; }
 	.under { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 0 2px; }
 	.under :global(.note:last-child) { text-align: right; }
 	.map { display: flex; flex-direction: column; }
 	/* the stage takes the room the rest leaves, and the ring is sized from it (cqh), so a long table shrinks the ring instead of overrunning it */
-	.stage { flex: 1 1 0; min-height: 0; container-type: size; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 8px; padding: 4px 0; }
+	.stage { flex: 1 1 0; min-height: 64px; container-type: size; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 8px; padding: 4px 0; }
 	.clock { display: flex; flex-direction: column; align-items: center; gap: 8px; }
 	.ring { position: relative; flex: none; width: min(200px, calc(100cqh - 24px), 100cqw); aspect-ratio: 1; container-type: inline-size; display: grid; place-items: center; }
 	@container (max-height: 150px) {

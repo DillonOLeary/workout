@@ -173,6 +173,13 @@ export function doseLabel(ex: Exercise): string {
 	);
 }
 
+/** "You need: a wall." — nothing for what is always there */
+export const gearLine = (ex: Exercise): string =>
+	!ex.equip || ex.equip === 'Mat' || ex.equip === 'Floor' ? '' : `You need: ${ex.equip.charAt(0).toLowerCase()}${ex.equip.slice(1)}.`;
+
+/** what the first sentence leaves unsaid */
+export const restOfNote = (text: string): string => text.trim().slice(firstSentence(text).length).trim();
+
 /** the first sentence of a note — what fits on the floor */
 export function firstSentence(text: string): string {
 	const m = /^(.+?[.!?])(\s|$)/.exec(text.trim());
@@ -183,6 +190,7 @@ export function firstSentence(text: string): string {
 export function prepLabel(item: PrepItem): string {
 	if (typeof item === 'string') return item;
 	if ('kind' in item) return item.kind === 'hold' ? `${item.name} · ${item.lo}s${item.side === 'sets' ? ' each' : ''}` : `${item.name} · ${doseLabel(item)}`;
+	if ('text' in item) return item.text;
 	if ('minutes' in item) return `${item.name} · ${item.minutes} min`;
 	if ('reps' in item) return `${item.name} × ${item.reps}${item.each ? ' each' : ''}`;
 	return `${item.name} · ${item.seconds}s${item.each ? ' each' : ''}`;

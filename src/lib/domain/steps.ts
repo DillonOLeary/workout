@@ -34,6 +34,8 @@ type StepBase = {
 	index: number;
 	/** 'STEP 1' · 'STEP 2 · L' · 'SET 2' · 'HOLD 2 · R' · 'RUN' */
 	label: string;
+	/** how a warm-up or cooldown line is done */
+	note?: string;
 	/** what this step costs the clock, seconds */
 	estimate: number;
 };
@@ -75,11 +77,12 @@ function prepSteps(plan: Plan, items: PrepItem[], section: string, item: string,
 			out.push(...exerciseSteps(plan, it));
 			continue;
 		}
-		if (typeof it === 'string' || 'reps' in it) {
+		const note = typeof it !== 'string' && it.note ? { note: it.note } : {};
+		if (typeof it === 'string' || 'reps' in it || 'text' in it) {
 			n++;
 			out.push({
 				key: entryKey(item, n), kind: 'prep', section, item, index: n,
-				label: `STEP ${n}`, text: prepLabel(it), estimate: proseSeconds, ...(typeof it === 'string' ? {} : { name: it.name })
+				label: `STEP ${n}`, text: prepLabel(it), estimate: proseSeconds, ...(typeof it === 'string' ? {} : { name: it.name }), ...note
 			});
 			continue;
 		}
@@ -90,7 +93,7 @@ function prepSteps(plan: Plan, items: PrepItem[], section: string, item: string,
 			out.push({
 				key: entryKey(item, n), kind: 'timed', section, item, index: n,
 				label: `STEP ${n}${side}`, text: prepLabel({ name: it.name, ...('minutes' in it ? { minutes: it.minutes } : { seconds }) }),
-				name: it.name, seconds, estimate: seconds
+				name: it.name, seconds, estimate: seconds, ...note
 			});
 		}
 	}
@@ -111,7 +114,7 @@ function exerciseSteps(plan: Plan, ex: Exercise, between?: { after: string; seco
 		const rest = flow ? undefined : s > 1 ? { after: entryKey(ex.name, s - 1), seconds: restFor(plan, ex) } : between;
 		out.push({
 			key: entryKey(ex.name, s), kind: 'set', section: ex.name, item: ex.name, index: s,
-			label: `${ex.kind === 'hold' ? 'HOLD' : 'SET'} ${s}${ex.side === 'sets' ? (s % 2 === 1 ? ' · L' : ' · R') : ''}`,
+			label: `${ex.moves ? 'MOVE' : ex.kind === 'hold' ? 'HOLD' : 'SET'} ${s}${ex.side === 'sets' ? (s % 2 === 1 ? ' · L' : ' · R') : ''}`,
 			ex, estimate: workSeconds(ex) + (rest?.seconds ?? 0), ...(rest ? { rest } : {})
 		});
 	}
@@ -256,7 +259,16 @@ export function skipSpan(steps: Step[], i: number, done: ReadonlySet<string> = n
 	return steps.filter((x, k) => k >= i && x.section === s.section && x.item === s.item && !done.has(x.key)).map((x) => x.key);
 }
 
-/** "Set 4/20" · "Hold 3/9" · "Round 2/5" · "Warm-up 2/3" · "Run" · "Done" — sets count across the session, a round of a circuit, a prep step within its section. */
+/** the second side of a two-sided hold or drill — the figure turns round for it */
+export const onSecondSide = (s: Step | undefined): boolean => !!s && s.label.endsWith(' · R');
+
+/** what a session counts: moves once anything in it keeps moving, holds when everything is held, sets otherwise */
+export function setWord(steps: Step[]): 'Move' | 'Hold' | 'Set' {
+	const all = steps.flatMap((s) => (s.kind === 'set' ? [s.ex] : []));
+	return !all.every((e) => e.kind === 'hold') ? 'Set' : all.some((e) => e.moves) ? 'Move' : 'Hold';
+}
+
+/** "Set 4/20" · "Hold 3/9" · "Move 3/8" · "Round 2/5" · "Warm-up 2/3" · "Run" · "Done" — sets count across the session, a round of a circuit, a prep step within its section. */
 export function positionLabel(i: number, steps: Step[]): string {
 	const s = steps[i];
 	if (!s) return 'Done';
@@ -264,8 +276,7 @@ export function positionLabel(i: number, steps: Step[]): string {
 	if (s.kind === 'set' && s.round) return `Round ${s.round}/${roundCount(steps)}`;
 	if (s.kind === 'set') {
 		const sets = steps.filter((x) => x.kind === 'set');
-		const word = sets.every((x) => x.kind === 'set' && x.ex.kind === 'hold') ? 'Hold' : 'Set';
-		return `${word} ${sets.indexOf(s) + 1}/${sets.length}`;
+		return `${setWord(steps)} ${sets.indexOf(s) + 1}/${sets.length}`;
 	}
 	const peers = steps.filter((x) => x.section === s.section);
 	return `${s.section} ${peers.indexOf(s) + 1}/${peers.length}`;

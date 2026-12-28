@@ -187,7 +187,9 @@ yoga, stretching, cardio — each on or off, each at a cadence:
   routines in turn — 2) and `run` "Cardio" (the easy run and a boxing class in
   turn — 2).
 - The stretch is **one flow and one set of holds, in turn**: *Moving Flow*
-  (seven moves through range, about eight minutes on one clock) and *Long
+  (five moves and two holds through range, about seven minutes on one clock;
+  a timed exercise that is kept going says `moves: true`, and the floor says
+  *Move* and *keep moving* where it would say *Hold*) and *Long
   Holds* (strap hamstring and hip flexor at 90 s a side, pigeon, the frog, the
   doorway chest); why those, in *The week cut down* below. Every hold's note
   says a strong pull, never pain, no bouncing. The evidence on holds (read
@@ -208,7 +210,7 @@ yoga, stretching, cardio — each on or off, each at a cadence:
   trained — the gym's rows and pulldowns already pull — and what it named
   became classes that pay strength (below). Its one stored row, a switch, stays
   in the stream and reads as nothing; the goal and session cases written for
-  it left the upcaster when a count after its removal said zero (2026-11-17). The other lesson it left: the stage is a fixed two-metre frame on a
+  it left the upcaster when a count after its removal said zero (2026-11-17). The other lesson it left: the stage is a frame around a
   floor every figure stands on (`rig.test.ts` checks the contact shadow), so a
   figure hanging from a pull-up bar has nowhere to be drawn.
 - **Home** (`FLOOR` in the code, from when it was called the floor) is
@@ -598,8 +600,8 @@ time is data the rule receives, never a clock it reads.
 [src/lib/domain/labels.ts](src/lib/domain/labels.ts) holds every phrase a
 screen shows — about a set, a load or a range (`setsLine` "35 lb · 12 · 9 · 5",
 "8 L · 8 R"; `doseLabel` "3 × 6–12 · per side"; `itemDose` "45 lb · 3 × 6–12",
-the line beside an exercise on Today's card; `loadHint`, the one line behind
-"why?" on the floor: "Set 1 goes up to 40 lb — sets 2–3 stay at 35."), about the
+the line beside an exercise on Today's card; `loadHint`, the line about the
+weight behind "more" on the floor: "Set 1 goes up to 40 lb — sets 2–3 stay at 35."), about the
 week (`dealCaption` "Due · Strength · 1 of 3 this week", `splitLine`, `weekHead`
 "7 sessions a week · about 5 h", `goalHint`, `paceLine` "6 of 9 this week —
 strength, cardio still owed.", `weekChangeLine` for the Ledger's dividers), about a day
@@ -893,8 +895,8 @@ Things to notice:
 | `bind:this` | the floor's hidden Finish form (submitted from the primary), the Plan's goal and rest forms (submitted once the tapping stops), the tab layout's inner scroller, the Slot's canvas |
 | scoped `<style>` | every component — the design system's tokens are global, layout is local; a kit part exposes nothing but its props, so a screen never reaches into one with `:global` except to size a `Slot` |
 | `use:enhance` with a callback | the Ledger's editor: `use:enhance={() => async ({ update, result }) => { await update(); if (result.type === 'success') editingRow = null; }}` — the row stays open on a refusal, so the message is read where the numbers are |
-| `$effect` + `untrack` | `Slot.svelte` — the effect reads only `exercise` and tells the stage to walk there inside `untrack`, so the stage's own bookkeeping never re-runs it; the 12 fps loop lives in `onMount`, whose returned function cancels the frame and the reduced-motion listener. The floor's `$effect` that rings the bell is the other one worth reading |
-| a component that persists | the Slot's contract — `<Slot exercise size />` — says where the body is, never "animate": the Slot decides how to get there (walk the route, two reps at tempo, then breathe) and the screen only changes the name |
+| `$effect` + `untrack` | `Slot.svelte` — the effect reads only `exercise` (a second one reads only `going`) and tells the stage to walk there inside `untrack`, so the stage's own bookkeeping never re-runs it; the 12 fps loop lives in `onMount`, whose returned function cancels the frame and the reduced-motion listener. The floor's `$effect` that rings the bell is the other one worth reading |
+| a component that persists | the Slot's contract — `<Slot exercise size />` — says where the body is, never "animate" (`going` only says a clock is running, `flip` which side): the Slot decides how to get there (walk the route, two reps at tempo, then breathe) and the screen only changes the name |
 | time as input | `restUntil(step, entries)` and `runStart(...)` — the floor passes `now` from a 200 ms ticker that only runs while something is counting, so the rest ring, the run clock and the bell are pure functions of the entries and the time |
 | `$derived` over `$state` | the floor's `steps` are derived from the entries: a set logged outside the routine grows a section, and every row, label and estimate follows |
 | transitions | `Sheet` flies in with `transition:fly` and fades its scrim; both durations drop to 0 under `prefers-reduced-motion`, read once when the sheet opens |
@@ -926,11 +928,15 @@ dot grid stayed; underneath it is a body:
 - **Masses, not sticks.** About twenty-five volumes — ribcage, pelvis and
   head as ellipsoids on a bending spine, tapered capsules for the limbs —
   smooth-blended into one surface, ray-marched from the camera and lit from
-  the upper left (`render`), then drawn as 41 × 41 dots whose size is the
+  the upper left (`render`), then drawn as 51 × 51 dots whose size is the
   shade (`draw`). Props (the bell, the bar) are inked; furniture (the
   bench, the wall) is drawn lighter so the body reads first. The ground
   re-solves every frame, so a contact never floats or sinks, and casts the
-  contact shadow under it.
+  contact shadow under it. Hands, wrists and elbows cannot go under it.
+- **Framing.** The camera is fitted to the whole move, not to a standing
+  adult: `framingOf` samples a figure from start to end and picks the span and
+  centre that hold all of it, floor included, so a body lying down fills the
+  slot and raised arms are never cut off.
 - **Tempo is data.** Every lift carries gym tempo notation — lower · pause ·
   drive · pause — and `timeline` turns it into a depth 0..1 over time, the
   lowering eased evenly and the drive snappier, the breath following the rep.
@@ -970,6 +976,22 @@ breath repeats exactly — the sway's two sines are tuned to whole breaths
 loop and replays it. `draw` fills every dot of one colour in one path, since
 no two dots overlap. And the `Slot` imports the rig only when it mounts, so
 Today, the Ledger, Plan and the login page never download it.
+
+**The review of 2026-12-28.** Every figure a routine can reach and every description was looked at
+from the phone's side of the glass. A third of the figures were wrong in a way
+no test had caught: hands and knees through the floor, lying figures a small
+smudge at the bottom, a chest press lying down when the machine is sat on, a
+leg curl face down when the note says seated, a band row that was the cable
+row, a doorway that was a square and a strap that wasn't there. They were
+re-posed, and three tests hold what was learnt: nothing goes through the floor
+and what is planted stays down, the frame holds the whole move, and a paced
+figure keeps going and stops without a jump. Two things were added to the
+slot. While a clock runs the figure keeps moving with you (`going`, the
+stage's `setPace`; when the clock stops it finishes the rep it is in) — before,
+it did two reps and froze through a minute of side lunges. And on the right
+side it turns round (`flip`, a CSS mirror, read from the step's label by
+`onSecondSide`). Sun Salutation is still drawn as its reach and fold only; its
+note lists the round.
 
 The snapshot is the check, not the source: `node tools/glyphs/bake.mjs`
 writes every figure's key pose (what reduced motion shows) and start pose to
@@ -1253,6 +1275,19 @@ shows (`firstSentence`) — is how to do it: the yoga notes opened with
 anatomy ("The front of the hip, shortened all day by a chair…"), a few
 opened with setup only ("Soft knees, set once."), two carried a starting
 load that stops being true the day it climbs ("35 is the whole load").
+
+**What was never shown** (2026-12-28). Only that first sentence ever reached
+the floor: the rest of the note, what you need (`equip`) and what it is for
+(`why`) were on no screen since *About* went, yoga poses showed "5 breaths a
+side." and nothing else, and a warm-up drill was a bare name — *Carioca*, and
+good luck. So: the line under the cue is always a tap (**more**), and opens the
+rest of the note (`restOfNote`), the load hint, "You need: a wall." (`gearLine`)
+and *What it's for*. A warm-up or cooldown line can carry a `note`, which is its
+cue, and its name is the heading; a line that is an instruction rather than a
+count carries `text` (what to say) beside `name` (whose figure to show), which
+is how the gym's warm-up shows the lift it warms up. `plan.test.ts` holds the
+rule: a first sentence that instructs and fits, a `why`, an `equip`, and no
+prep line without a note.
 
 ### Yoga as a flow (2026-11-15)
 

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
 	cellLegend, dayMarks, dealCaption, disciplineLetter, itemDose, paceLine, whenLabel,
-	ceilingHint, clockLabel, disciplineLabel, doseLabel, durationLabel, fmtDate, fmtShort,
-	goalHint, goalLabel, groupLabel, levelLine, levelNote, loadHint, loadLabel, loadShort, plannedValue, practiceLabel, prepLabel, rateLabel, monthLine, receiptLine, sessionNoun,
+	ceilingHint, clockLabel, disciplineLabel, doseLabel, durationLabel, firstSentence, fmtDate, fmtShort, gearLine,
+	goalHint, goalLabel, groupLabel, levelLine, levelNote, loadHint, loadLabel, loadShort, plannedValue, practiceLabel, prepLabel, rateLabel, monthLine, receiptLine, restOfNote, sessionNoun,
 	setValue, setsLine, sessionSummary, spanLabel, splitLine, weekChangeLine, weekHead, weekLine
 } from './labels';
 import type { Measure } from './measure';
@@ -260,5 +260,18 @@ describe('a circuit’s words — max, and the level', () => {
 		expect(levelNote([3, 5, 7], 3, true)).toBe('Every round in full — Level II next time, 5 rounds.');
 		expect(levelNote([3, 5, 7], 5, false)).toBe('Level II again next time — every round in full moves it up.');
 		expect(levelNote([3, 5, 7], 7, true)).toBe('Every round in full at Level III, the top.');
+	});
+});
+
+describe('a note on the floor', () => {
+	it('splits into the sentence that shows and the rest behind it', () => {
+		const note = 'Sit tall and pull. No rocking! Then rest.';
+		expect([firstSentence(note), restOfNote(note)]).toEqual(['Sit tall and pull.', 'No rocking! Then rest.']);
+		expect(restOfNote('One sentence only.')).toBe('');
+	});
+	it('says what to fetch, and nothing for a mat or the floor', () => {
+		const ex = { name: 'x', tag: '', kind: 'hold', sets: 1, lo: 45, hi: 45, progress: { of: 'none' } } as const;
+		expect(gearLine({ ...ex, equip: 'A wall' })).toBe('You need: a wall.');
+		expect([gearLine({ ...ex, equip: 'Mat' }), gearLine({ ...ex, equip: '' })]).toEqual(['', '']);
 	});
 });

@@ -3,6 +3,7 @@ import { entryKey } from './events';
 import {
 	estimateMinutes,
 	loggedOutside,
+	onSecondSide,
 	positionLabel,
 	restUntil,
 	routineExercises,
@@ -10,6 +11,7 @@ import {
 	sessionProgress,
 	sessionSections,
 	sessionSteps,
+	setWord,
 	skipSpan,
 	stepName,
 	type Entry
@@ -312,5 +314,25 @@ describe('a circuit — every exercise once a round, the rest between rounds', (
 		expect(restUntil(steps[3], third)).toBe(NOW + 120000);
 		expect(restUntil(steps[2], [entry('Lunges', 2, iso(0), { of: 'reps', reps: 20 })])).toBe(NOW + 20000);
 		expect(sessionSteps(card, { routine: 'classic', rounds: 5 })).toHaveLength(6);
+	});
+});
+
+describe('a flow that moves', () => {
+	const week = SHIPPED_PLANS[0];
+	const flow = sessionSteps(week, { routine: 'flow' }), holds = sessionSteps(week, { routine: 'S' }), gym = sessionSteps(week, A);
+	it('calls a move a move and a hold a hold, and counts them as moves', () => {
+		expect(flow.map((s) => s.label)).toEqual(['MOVE 1', 'MOVE 1', 'HOLD 1 · L', 'HOLD 2 · R', 'HOLD 1', 'MOVE 1', 'MOVE 1', 'MOVE 1']);
+		expect([flow, holds, gym].map(setWord)).toEqual(['Move', 'Hold', 'Set']);
+		expect(positionLabel(2, flow)).toBe('Move 3/8');
+	});
+	it('turns the figure round for the second side only', () => {
+		expect(flow.map(onSecondSide)).toEqual([false, false, false, true, false, false, false, false]);
+		expect(onSecondSide(undefined)).toBe(false);
+	});
+	it('the gym warm-up names the lift it warms up, so its figure shows it', () => {
+		expect(gym.slice(0, 3).map((s) => (s.kind === 'prep' ? [s.name, s.text] : null))).toEqual([
+			['Easy start', '3–5 min easy: bike, row or a brisk walk'], ['Goblet Squat', 'Goblet Squat × 10, no weight'], ['Goblet Squat', 'Goblet Squat × 8, half the weight']
+		]);
+		expect(gym[1].note).toBeTruthy();
 	});
 });

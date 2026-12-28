@@ -5,9 +5,10 @@
 	/**
 	 * The figure, live: rig v2 on a 12 fps clock. A new exercise walks the body over from the last, shows two reps at tempo,
 	 * then breathes in the start pose; a tap shows it again. Reduced motion: the key pose, breathing, and a cut between
-	 * exercises. Floor 92px, Done 84px; no exercise, or one the rig doesn't know, stands. The rig loads with the first Slot, not with the page.
+	 * exercises. `going` keeps it moving for as long as a clock runs; `flip` turns it round for the second side. Floor 116px, Done 96px;
+	 * no exercise, or one the rig doesn't know, stands. The rig loads with the first Slot, not with the page.
 	 */
-	let { exercise, size = 92 }: { exercise?: string; size?: number } = $props();
+	let { exercise, size = 116, flip = false, going = false }: { exercise?: string; size?: number; flip?: boolean; going?: boolean } = $props();
 
 	let canvas = $state<HTMLCanvasElement>();
 	let stage: Stage | undefined;
@@ -19,6 +20,10 @@
 		untrack(() => show?.(name));
 	});
 
+	$effect(() => {
+		stage?.setPace(going, now());
+	});
+
 	onMount(() => {
 		let raf = 0, live = true, stop = () => {};
 		void Promise.all([import('$lib/design/rig'), import('$lib/design/stage')]).then(([rig, { Stage }]) => {
@@ -26,6 +31,7 @@
 			const figure = (name?: string) => (name && rig.figureFor(name)) || rig.figureFor(rig.STAND)!;
 			const motion = matchMedia('(prefers-reduced-motion: reduce)');
 			const s = (stage = new Stage(figure(exercise), motion.matches, now()));
+			s.setPace(going, now());
 			show = (name) => {
 				const f = figure(name);
 				if (s.figure !== f) s.show(f, now());
@@ -56,12 +62,14 @@
 	});
 </script>
 
-<button type="button" class="slot" style="--s: {size}px" aria-label="Show the movement again" onclick={() => stage?.replay(now())}><canvas bind:this={canvas}></canvas></button>
+<button type="button" class="slot" style="--s: {size}px" aria-label="Show the movement again" onclick={() => stage?.replay(now())}><canvas class:flip bind:this={canvas}></canvas></button>
 
 <style>
 	.slot {
 		display: grid; place-items: center; flex: none; width: var(--s); height: var(--s); padding: 0; margin: 0;
 		background: var(--ash); border: 0; border-radius: 14px; overflow: hidden; cursor: pointer; touch-action: manipulation;
 	}
-	canvas { width: 100%; height: 100%; display: block; }
+	canvas { width: 100%; height: 100%; display: block; transition: transform 400ms; }
+	.flip { transform: scaleX(-1); }
+	@media (prefers-reduced-motion: reduce) { canvas { transition: none; } }
 </style>

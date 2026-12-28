@@ -68,6 +68,32 @@ describe('the rig', () => {
 		}
 	});
 
+	it('nothing goes through the floor, and what a pose stands or leans on is really there', () => {
+		const low = (l: { heel: number[]; toe: number[]; knee: number[] }) => Math.min(l.heel[1] - 0.042, l.toe[1] - 0.028);
+		for (const f of FIGURES) {
+			const end = f.tempo ? 2 * f.tempo.reduce((a, b) => a + b, 0) : 30;
+			for (let t = 0; t <= end; t += end / 24) {
+				const J = figureFrame(f, 'ambient', t, t, 0).scene.J;
+				for (const a of J.arms) expect(Math.min(a.E[1], a.W[1]), `${f.id} arm at ${t}`).toBeGreaterThan(0.028);
+				for (const l of J.legs) expect(low(l), `${f.id} foot at ${t}`).toBeGreaterThan(-0.03);
+			}
+		}
+		// [figure, the joint that stays down, how high it may ride at any point of the move]
+		const at = (name: string, t: number) => figureFrame(fig(name), 'ambient', t, t, 0).scene.J;
+		for (const t of [0, 1, 2, 4, 9, 30]) {
+			for (const n of ['Calf stretch', 'Bent-knee calf stretch']) for (const l of at(n, t).legs) expect(l.heel[1] - 0.042, `${n} heel`).toBeLessThan(0.02);
+			for (const n of ['Warrior II', 'Split Squat']) for (const l of at(n, t).legs) expect(low(l), `${n} foot`).toBeLessThan(0.02);
+			for (const n of ['Hip flexor stretch', 'Low Lunge']) expect(at(n, t).legs[0].knee[1], `${n} back knee`).toBeLessThan(0.09);
+		}
+	});
+
+	it('the framing holds the whole move: no dot of the body on the edge of the grid', () => {
+		for (const f of FIGURES) {
+			const g = keyGrid(f), edge = (i: number, j: number) => g.kind[j * g.N + i] === 2;
+			for (let k = 0; k < g.N; k++) expect(edge(k, 0) || edge(k, g.N - 1) || edge(0, k) || edge(g.N - 1, k), f.id).toBe(false);
+		}
+	});
+
 	it('time: two demo reps at tempo then the start pose, breathing; a hold settles into its pose; reduced motion is the key pose', () => {
 		const g = fig('Goblet Squat'), T = g.tempo!.reduce((a, b) => a + b, 0);
 		expect(timeline(g, 'ambient', 0.1)).toMatchObject({ seg: 0, label: 'Lower', sub: 'rep 1 of 2' });
@@ -87,7 +113,7 @@ describe('the rig', () => {
 		const names = (a: string, b: string) => routeOf(a, b).hops.map((h) => h.B.name);
 		expect(names('Goblet Squat', 'Savasana')).toEqual(['Half-kneel', 'Sit back', 'Sit', 'Lie back', 'Savasana']);
 		expect(names('Goblet Squat', 'Push-up')).toEqual(['Half-kneel', 'Sit back', 'All fours', 'Push-up']);
-		expect(names('Goblet Squat', 'Chest Press')).toEqual(['Bench', 'Chest Press']);
+		expect(names('Goblet Squat', 'Chest Press')).toEqual(['Chest Press']);
 		expect(names('Goblet Squat', 'Warrior II')).toEqual(['Warrior II']);
 		for (const f of FIGURES) expect(routeOf('Savasana', f.name).total, f.id).toBeLessThanOrEqual(5.5 + 1e-9);
 	});
@@ -108,6 +134,18 @@ describe('the rig', () => {
 		expect(at(r, 20).label).toBe('Ready');
 		r.replay(20);
 		expect(at(r, 20.1).label).toBe('Lower');
+	});
+
+	it('while a clock runs the figure keeps going, and stopping lets it finish the rep without a jump', () => {
+		const f = fig('90/90 Switches'), T = f.tempo!.reduce((a, b) => a + b, 0);
+		const s = new Stage(f, false, 0);
+		s.frame(0, 21);
+		s.setPace(true, 0);
+		expect(s.frame(7 * T + 0.5, 21).readout).toMatchObject({ label: 'Knees over', sub: 'rep 8' });
+		const stop = 7 * T + 1, before = s.frame(stop, 21).J.legs[0].knee;
+		s.setPace(false, stop);
+		expect(dist(s.frame(stop, 21).J.legs[0].knee, before)).toBeLessThan(0.05);
+		expect(s.frame(stop + 2 * T, 21).readout.label).toBe('Ready');
 	});
 
 	it('a settled figure repeats exactly: one loop later every dot is where it was', () => {
