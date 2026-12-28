@@ -87,6 +87,42 @@ describe('the rig', () => {
 		}
 	});
 
+	it('a human could do it: every joint stays inside its measured range through the whole move', () => {
+		type V = number[];
+		const sub = (a: V, b: V) => a.map((x, i) => x - b[i]), dot = (a: V, b: V) => a.reduce((s, x, i) => s + x * b[i], 0);
+		const deg = (a: V, b: V) => (Math.acos(Math.max(-1, Math.min(1, dot(a, b) / Math.hypot(...a) / Math.hypot(...b)))) * 180) / Math.PI;
+		const over: string[] = [];
+		for (const f of FIGURES) {
+			const end = f.loco ? 3 : f.tempo ? 2 * f.tempo.reduce((a, b) => a + b, 0) : 40;
+			for (let k = 0; k <= 24; k++) {
+				const t = (end * k) / 24, { body, scene: { J } } = figureFrame(f, 'ambient', t, t, 0);
+				const most = (what: string, v: number, max: number) => { if (v > max) over.push(`${f.id} ${what} ${v.toFixed(0)}° > ${max.toFixed(0)}° at ${t.toFixed(1)} s`); };
+				J.legs.forEach((l, i) => {
+					const w = sub(l.knee, l.hip), thigh = [0, 1, 2].map((c) => J.Rp[c] * w[0] + J.Rp[c + 3] * w[1] + J.Rp[c + 6] * w[2]);
+					const hip = deg(thigh, [0, -1, 0]), out = (Math.asin(Math.max(-1, Math.min(1, (thigh[2] * (i ? 1 : -1)) / 0.44))) * 180) / Math.PI;
+					const knee = deg(w, sub(l.ank, l.knee)), ankle = 90 - deg(sub(l.knee, l.ank), sub(l.toe, l.heel));
+					// the hamstring crosses both joints: a straight knee stops the hip near 95°, a bent one lets it close to 135–145°
+					if (thigh[0] >= 0 || out > 25) most('hip flexion', hip, Math.min(out > 18 ? 145 : 135, 95 + knee * 0.75) + 8);
+					else most('hip extension', hip - Math.max(0, out) / 2, 28);
+					most('hip abduction', out, hip > 45 ? 64 : 52);
+					most('knee flexion', knee, 158);
+					// the calf crosses both too: a bent knee frees the ankle
+					most('dorsiflexion', ankle, knee > 25 ? 48 : 34);
+					most('plantarflexion', -ankle, 92);
+				});
+				J.arms.forEach((a, i) => most('elbow flexion', deg(sub(a.E, J.sh[i]), sub(a.W, a.E)), 152));
+				most('spine flexion', body.spine + body.chest, 72);
+				most('spine extension', -body.spine - body.chest, 45);
+				most('spine rotation', Math.abs(body.twist ?? 0), 46);
+			}
+		}
+		expect(over).toEqual([]);
+	});
+
+	it('sitting stays sitting: the hips do not leave the floor while the knees change sides', () => {
+		for (let t = 0; t <= 5; t += 0.2) expect(figureFrame(fig('90/90 Switches'), 'ambient', t, t, 0).scene.J.legs[0].hip[1]).toBeLessThan(0.17);
+	});
+
 	it('the framing holds the whole move: no dot of the body on the edge of the grid', () => {
 		for (const f of FIGURES) {
 			const g = keyGrid(f), edge = (i: number, j: number) => g.kind[j * g.N + i] === 2;
@@ -156,7 +192,7 @@ describe('the rig', () => {
 			expect(n, f.id).toBe(f.loop.period * FPS);
 			expect(at(s + n), `${f.id} ${mode}`).toBe(at(s));
 		}
-	});
+	}, 30_000);
 
 	it('the stage draws a settled loop once and replays it', () => {
 		const s = new Stage(fig('Goblet Squat'), false, 0), n = fig('Goblet Squat').loop.period * FPS;

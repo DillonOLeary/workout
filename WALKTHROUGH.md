@@ -925,11 +925,22 @@ dot grid stayed; underneath it is a body:
   reach their targets by two-bone IK (`ik2`: the bell at the chest, a palm on
   the floor), and a foot that is down at both ends of a rep is locked by IK
   too (`lockFoot`), so it stays rooted while the knee tracks.
-- **Masses, not sticks.** About twenty-five volumes — ribcage, pelvis and
-  head as ellipsoids on a bending spine, tapered capsules for the limbs —
-  smooth-blended into one surface, ray-marched from the camera and lit from
-  the upper left (`render`), then drawn as 51 × 51 dots whose size is the
-  shade (`draw`). Props (the bell, the bar) are inked; furniture (the
+- **Muscle over bone.** The body is built the way an anatomy drawing is
+  (`bodyParts`, `armParts`): ribcage, pelvis and skull first, then the muscles
+  that give the outline — chest, lats, spinal erectors, glutes, the three
+  quads you can see, hamstrings and their tendons behind the knee, two heads
+  of calf running into an Achilles tendon, deltoid, biceps and triceps, a
+  forearm that tapers to a narrow wrist. Measured off the drawing: 52 cm across
+  the deltoids, 100 cm round the chest, 58 cm round the thigh, 39 cm round the
+  calf (US Army men average 50, 105, 63 and 39). The muscles work: a biceps and
+  a hamstring thicken as their joint closes, the calf bunches when the toes
+  point, and the shoulder girdle rises with the arm (`shrug`, about a degree
+  of shoulder blade for every two of arm). The volumes of one part blend into
+  one surface, parts join only where they meet, and it is ray-marched and lit
+  from the upper left (`render`), then drawn as 64 × 64 dots whose size is the
+  shade (`draw`). Where a near limb crosses the body the dots behind its edge
+  are lightened, or an arm in front of a chest is one grey patch. Each ray only
+  tests the parts it can hit, which is what pays for the finer grid. Props (the bell, the bar) are inked; furniture (the
   bench, the wall) is drawn lighter so the body reads first. The ground
   re-solves every frame, so a contact never floats or sinks, and casts the
   contact shadow under it. Hands, wrists and elbows cannot go under it.
@@ -970,7 +981,8 @@ the right camera, so most of them carry their own `yaw` and `pitch`.
 
 Three things keep it cheap on a phone (measured 2026-10-04 with the CPU
 throttled 4×: the floor went from 22 % of the main thread, all the time, to
-under 2 % once the figure settles). A settled figure only breathes, and the
+under 2 % once the figure settles; the finer grid of 2026-12-28 costs more, about
+60 % while a figure moves and 13 % once it settles, same throttle). A settled figure only breathes, and the
 breath repeats exactly — the sway's two sines are tuned to whole breaths
 (`loop` on every figure, `settledFrom` in the rig) — so the stage renders one
 loop and replays it. `draw` fills every dot of one colour in one path, since
@@ -992,6 +1004,19 @@ it did two reps and froze through a minute of side lunges. And on the right
 side it turns round (`flip`, a CSS mirror, read from the step's label by
 `onSecondSide`). Sun Salutation is still drawn as its reach and fold only; its
 note lists the round.
+
+**The anatomy pass, the same week.** Dots hide a bad drawing. Rendered smooth
+and large, that review's own figures were a jointed mannequin in poses nobody
+can hold: a lizard with the thigh folded through the ribs, a pigeon whose back
+leg floated, straight-legged folds past what a hamstring allows, a side lunge
+that never shifted, 90/90 switches that hopped 14 cm in the air. So the body
+was rebuilt (above) and every joint of every figure measured through its whole
+move against published ranges of motion. The rule worth keeping is that some
+muscles cross two joints: with a straight knee the hamstring stops the hip near
+95°, and a forward fold beyond that comes from the spine. `rig.test.ts` holds
+those limits now (*a human could do it*), with a few degrees of slack. When a
+pose fails it, change the pose, not the limit — and look at it smooth before
+looking at it in dots.
 
 The snapshot is the check, not the source: `node tools/glyphs/bake.mjs`
 writes every figure's key pose (what reduced motion shows) and start pose to
