@@ -16,7 +16,10 @@ runs (`composePlan` in [plan.ts](plan.ts)), so "3 a week" is whatever the person
 last asked for. Seven days trailing, not a calendar week, so the strip
 under Today and the sentence in the Ledger always agree. A class — a routine the
 plan names but never writes, the yoga class at a studio — counts the same way,
-by the discipline it was stamped with.
+by the discipline it was stamped with. One session can pay two weeks: a local
+day with yoga and no stretch counts as that day's **stretch** too (once a day,
+never the other way). The week's tally still counts it as one session, and takes
+the saved stretch off what is asked.
 
 ## deal — `queue(events, plan, now)` in [week.ts](week.ts)
 

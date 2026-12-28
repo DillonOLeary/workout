@@ -171,11 +171,11 @@ describe('cycles — where each one is turned to, and how far behind', () => {
 			...raw('RunLogged', { minutes: 30, at: new Date(NOW - 2 * DAY).toISOString() })
 		];
 		expect(weekProgress(ev, plan, LIFT, NOW)).toEqual({ done: 2, target: 3 });
-		expect(weekProgress(ev, plan, MOB, NOW)).toEqual({ done: 1, target: 3 });
+		expect(weekProgress(ev, plan, MOB, NOW)).toEqual({ done: 2, target: 3 }); // the stretch, and the yoga on a day without one
 		expect(weekProgress(ev, plan, RUN, NOW)).toEqual({ done: 1, target: 3 });
 		expect(weekProgress(ev, plan, FLOOR, NOW)).toEqual({ done: 2, target: 3 });
 		expect(staleness(ev, plan, NOW).map((s) => [s.cycle, s.daysSince === null ? null : Math.round(s.daysSince)])).toEqual([
-			['lift', 1], ['mob', 3], ['run', 2], ['floor', 1]
+			['lift', 1], ['mob', 2], ['run', 2], ['floor', 1]
 		]);
 		expect(staleness([], plan, NOW).every((s) => s.daysSince === null)).toBe(true);
 	});
@@ -321,6 +321,29 @@ describe('queue — one candidate per cycle, ranked', () => {
 		expect(nextInCycle(both, cardio, cycle)).toBe('run');
 		expect(weekProgress(both, cardio, cycle, NOW)).toEqual({ done: 2, target: 2 });
 		expect(dealByGroup(queue(both, cardio, NOW), cardio)[0]).toMatchObject({ week: 'run', keys: ['run', 'boxing'] });
+	});
+	it('counts a day with yoga as that day’s stretch — once a day, never on top of a stretch, never the other way', () => {
+		const week: Plan = {
+			...plan,
+			cycles: [{ id: 'yoga', title: 'Yoga', routines: ['Y'], target: 1 }, { ...MOB, target: 6 }],
+			routineInfo: { ...plan.routineInfo, Y: { title: 'Yoga class', discipline: 'yoga' } },
+			routines: { ...plan.routines, Y: [stretch] }
+		};
+		const [yoga, mob] = week.cycles;
+		const five = [2, 3, 4, 5, 6].flatMap((d) => did(`s${d}`, 'S', 'mobility', d));
+		expect(weekProgress(five, week, mob, NOW)).toEqual({ done: 5, target: 6 });
+		const all = [...five, ...did('y1', 'Y', 'yoga', 1)];
+		expect(weekProgress(all, week, mob, NOW)).toEqual({ done: 6, target: 6 });
+		expect(weekTally(all, week, NOW)).toEqual({ done: 6, asked: 6, gaps: [] }); // six sessions done, one stretch saved
+		expect(weekProgress([...all, ...did('y1b', 'Y', 'yoga', 1)], week, mob, NOW).done).toBe(6);
+		expect(weekProgress([...five, ...did('y2', 'Y', 'yoga', 2)], week, mob, NOW).done).toBe(5); // that day already had its stretch
+		expect(weekProgress([...all, ...did('y8', 'Y', 'yoga', 8)], week, mob, NOW).done).toBe(6);
+		expect(weekProgress(five, week, yoga, NOW)).toEqual({ done: 0, target: 1 }); // a stretch is not yoga
+		const dealt = queue(all, week, NOW).find((c) => c.cycle === 'mob')!;
+		expect(dealt).toMatchObject({ due: false, why: '1 day since Yoga class' });
+		expect(nextInCycle(all, week, mob)).toBe('S');
+		// a target already met by stretches alone asks what it always did
+		expect(weekTally(all, { ...week, cycles: [yoga, { ...mob, target: 2 }] }, NOW)).toEqual({ done: 6, asked: 3, gaps: [] });
 	});
 	it('tucks an occasional thing away until it is done, and again eight weeks after', () => {
 		const week: Plan = {

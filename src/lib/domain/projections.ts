@@ -246,7 +246,7 @@ export type MonthGrid = {
 export const GRID_WEEKS = 5;
 
 /** Local calendar day as a sortable yyyymmdd number. */
-const dayKey = (d: Date) => d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
+export const dayKey = (d: Date) => d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
 
 /** `days` consecutive local days from `first`, bucketed by local day; a cell lists its sessions in order, an unfinished one today included. */
 function dayCells(events: LedgerEvent[], first: Date, days: number, now: number): DayCell[] {

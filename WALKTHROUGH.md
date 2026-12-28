@@ -1389,7 +1389,10 @@ balance skills, not stretches. The *Long Holds* keep the areas that needed
 minutes: hamstrings and hip flexors at 90 s a side, then pigeon, the frog and
 the chest. At one holds session a week those get about three minutes and the
 cooldowns, under the five that lasting range asks for (above): this is upkeep,
-and turning Stretch up in Plan is how to ask for more.
+and turning Stretch up in Plan is how to ask for more. For someone who
+stretches every day unless there is yoga, that is what the count now says: a day
+with yoga is that day's stretch (`yogaAsStretch` in week.ts), so Stretch at 7 a
+week means every day, one way or the other.
 
 **What shows, and what hides.** Three states, and none of them is stored:
 

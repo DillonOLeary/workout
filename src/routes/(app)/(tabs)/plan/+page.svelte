@@ -168,6 +168,7 @@
 						{#if draft.sessions !== p.programmeTarget || p.on}<Note size="sm">{draft.sessions !== p.programmeTarget ? `${goalHint(p.programmeTarget, draft.sessions)} ` : ''}{p.on ? `${weekLine(p.done, p.target)}.` : ''}</Note>{/if}
 					{:else}
 						<Note size="sm">{goalHint(p.programmeTarget, draft.sessions)}{p.on ? ` ${weekLine(p.done, p.target)}.` : ''}</Note>
+						{#if p.id === 'mob'}<Note size="sm" tone="ink">A day with yoga counts as that day’s stretch.</Note>{/if}
 					{/if}
 					{#if p.id === 'lift'}
 						<div class="liftrows">

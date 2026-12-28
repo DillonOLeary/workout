@@ -2,7 +2,7 @@ import type { LedgerEvent, Workout } from './events';
 import { disciplineLabel, levelLine, setsPhrase } from './labels';
 import { cycleDisciplines, levelsOf, routineGroups, routineTitle, type Cycle, type Discipline, type Exercise, type Plan } from './plan';
 import { REENTRY_DAYS, REENTRY_WARN_DAYS, daysUntilReentry, nextRounds, roundsDone, suggest } from './progression';
-import { historyFor, projectSessions, sessionEntries, type SessionView } from './projections';
+import { dayKey, historyFor, projectSessions, sessionEntries, type SessionView } from './projections';
 import { workoutMinutes } from './steps';
 
 /**
@@ -24,8 +24,19 @@ const ofDisciplines = (sessions: SessionView[], plan: Plan, cycles: Cycle[]): Se
 	const ds = cycles.flatMap((c) => cycleDisciplines(plan, c));
 	return sessions.filter((s) => ds.includes(s.discipline));
 };
-/** The sessions this cycle's week counts: those of its pool's disciplines, whatever plan offered them, newest first. */
-const countedBy = (sessions: SessionView[], plan: Plan, cycle: Cycle): SessionView[] => ofDisciplines(sessions, plan, poolOf(plan, cycle));
+/** Yoga is that day's stretch: one yoga session for each local day that has no stretch of its own. */
+function yogaAsStretch(sessions: SessionView[]): Set<SessionView> {
+	const day = (s: SessionView) => dayKey(new Date(s.at));
+	const covered = new Set(sessions.filter((s) => s.discipline === 'mobility').map(day));
+	return new Set(sessions.filter((s) => s.discipline === 'yoga' && !covered.has(day(s)) && covered.add(day(s))));
+}
+/** The sessions this cycle's week counts: those of its pool's disciplines, whatever plan offered them — and for a stretch, yoga on a day without one — newest first. */
+function countedBy(sessions: SessionView[], plan: Plan, cycle: Cycle): SessionView[] {
+	const own = new Set(ofDisciplines(sessions, plan, poolOf(plan, cycle)));
+	if (!cycleDisciplines(plan, cycle).includes('mobility')) return [...own];
+	const yoga = yogaAsStretch(sessions);
+	return sessions.filter((s) => own.has(s) || yoga.has(s));
+}
 const inWeek = (s: SessionView, now: number): boolean => {
 	const t = Date.parse(s.at);
 	return t > now - 7 * DAY && t <= now;
@@ -206,7 +217,10 @@ export function tuckedAway(events: LedgerEvent[], plan: Plan, now: number): stri
 	return Object.keys(plan.routineInfo).filter((r) => plan.routineInfo[r].rare && !recent.has(r));
 }
 
-/** The week so far: every session in the trailing seven days against everything the on cycles ask, and which of them are behind. */
+/**
+ * The week so far: every session in the trailing seven days against everything the on cycles ask, and which of them are behind.
+ * A session is counted once: a yoga day that saves a stretch takes that stretch off what is asked.
+ */
 export function weekTally(events: LedgerEvent[], plan: Plan, now: number): { done: number; asked: number; gaps: string[] } {
 	const cutoff = now - 7 * DAY;
 	const done = projectSessions(events).filter((s) => {
@@ -214,7 +228,12 @@ export function weekTally(events: LedgerEvent[], plan: Plan, now: number): { don
 		return t > cutoff && t <= now;
 	}).length;
 	const owed = plan.cycles.filter((c) => c.target > 0);
-	const asked = owed.reduce((n, c) => n + c.target, 0);
+	const saved = (c: Cycle) => {
+		const { done, target } = weekProgress(events, plan, c, now);
+		const own = ofDisciplines(projectSessions(events), plan, poolOf(plan, c)).filter((s) => inWeek(s, now)).length;
+		return Math.max(0, Math.min(done, target) - own);
+	};
+	const asked = owed.reduce((n, c) => n + c.target - saved(c), 0);
 	const short = owed.filter((c) => {
 		const week = weekProgress(events, plan, c, now);
 		return week.done < week.target;
