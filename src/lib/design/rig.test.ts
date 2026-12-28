@@ -119,6 +119,22 @@ describe('the rig', () => {
 		expect(over).toEqual([]);
 	});
 
+	it('a pose does what its note says: feet, depth, elbows, straight arms', () => {
+		const at = (name: string, t: number) => figureFrame(fig(name), 'ambient', t, t, 0).scene.J;
+		for (const [name, t] of [['Deep Squat Hold', 40], ['Deep Squat Twist', 3], ['Deep Goblet Squat', 3.5]] as const) for (const l of at(name, t).legs) {
+			expect(Math.abs(l.ank[2]), `${name}: feet a little wider than the hips`).toBeGreaterThan(0.17);
+			expect(l.knee[1] - l.hip[1], `${name}: hips well below the knees`).toBeGreaterThan(0.1);
+			expect(l.heel[1] - 0.042, `${name}: heels down`).toBeLessThan(0.02);
+		}
+		const hold = at('Deep Squat Hold', 40);
+		hold.arms.forEach((a, i) => {
+			expect(dist(a.E, hold.legs[i].knee), 'elbow against the knee').toBeLessThan(0.13);
+			expect(Math.abs(a.E[2]), 'from the inside').toBeLessThan(Math.abs(hold.legs[i].knee[2]));
+		});
+		// shoulder to wrist against the 0.56 m of a straight arm
+		for (const name of ['Chair Pose', 'Low Lunge', 'Downward Dog']) at(name, 40).arms.forEach((a, i) => expect(dist(at(name, 40).sh[i], a.W), `${name}: arms long`).toBeGreaterThan(0.54));
+	});
+
 	it('sitting stays sitting: the hips do not leave the floor while the knees change sides', () => {
 		for (let t = 0; t <= 5; t += 0.2) expect(figureFrame(fig('90/90 Switches'), 'ambient', t, t, 0).scene.J.legs[0].hip[1]).toBeLessThan(0.17);
 	});

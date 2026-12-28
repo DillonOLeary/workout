@@ -1018,6 +1018,17 @@ those limits now (*a human could do it*), with a few degrees of slack. When a
 pose fails it, change the pose, not the limit — and look at it smooth before
 looking at it in dots.
 
+A pose a body *can* do is still not the pose the note asks for. The deep squat
+came out of that pass within every limit and wrong: ankles together, hips at
+knee height, elbows nowhere near the knees. The limit check had even caused
+part of it, because straightening the knee was the quick way to calm the
+ankle. So the order is now: place the feet, the hips and whatever touches,
+solve the angles from that, then check the limits, then look from two sides
+with the note open. A second test (*a pose does what its note says*) holds the
+ones that went wrong. The glutes were redrawn in the same pass: from the
+sacrum, fullest low behind the hip, tapering into the outside of the femur,
+with the hamstrings hung from the sit bone.
+
 The snapshot is the check, not the source: `node tools/glyphs/bake.mjs`
 writes every figure's key pose (what reduced motion shows) and start pose to
 `tools/glyphs/glyph-frames.json` as rows of characters — a digit for the

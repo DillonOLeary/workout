@@ -294,8 +294,13 @@ function bodyParts(J: Joints): Part[] {
 	J.legs.forEach((l, i) => {
 		const zs = i ? 1 : -1, bend = bendOf(l), Rk = l.Rk, xk = col(Rk, 0), zk = col(Rk, 2), u = nrm(sub(l.hip, l.knee));
 		const Rt = boneFrame(l.hip, l.knee, cross(u, zk)), at = (x: number, y: number, z: number) => pt(l.hip, Rt, x, -y, zs * z), sh = (x: number, y: number, z: number) => pt(l.knee, Rk, x, -y, zs * z);
-		// gluteus maximus runs from the sacrum to the femur, so it stretches round the hip as the hip folds
-		T.Cp(pt(J.pelvis, Rp, -0.076, -0.01, zs * 0.06), at(-0.044, 0.09, 0.01), 0.082, 0.076, 0.045);
+		// gluteus maximus: from the sacrum, fullest low behind the hip, tapering into the outside of the femur; folding the hip draws it long and flat
+		const fold = clamp(dt(u, col(Rp, 0)) * -0.5 + (1 - dt(u, col(Rp, 1))) * 0.5, 0, 1);
+		const belly = pt(J.pelvis, Rp, -0.065 + 0.013 * fold, -0.066 - 0.018 * fold, zs * 0.072), rb = 0.082 - 0.006 * fold;
+		T.Cp(pt(J.pelvis, Rp, -0.05, 0.012, zs * 0.045), belly, 0.056, rb, 0.045);
+		T.Cp(belly, at(-0.014, 0.165, 0.016), rb - 0.004, 0.044, 0.05);
+		// the hamstrings hang from the sit bone, which stays with the pelvis
+		T.Cp(pt(J.pelvis, Rp, -0.036, -0.112, zs * 0.066), at(-0.034, 0.17, 0), 0.056, 0.052, 0.05);
 		const Q = part(i ? 'thighR' : 'thighL');
 		Q.Cp(l.hip, l.knee, 0.078, 0.05);
 		Q.E(at(0.034, 0.19, 0.004), Rt, [0.066, 0.2, 0.07]); // rectus femoris
@@ -670,9 +675,9 @@ const GRAPH: Record<Waypoint, Waypoint[]> = { stand: ['kneel', 'bench', 'benchpr
 const WPN: Record<Waypoint, string> = { stand: 'Stand', kneel: 'Half-kneel', heels: 'Sit back', floor: 'All fours', sit: 'Sit', back: 'Lie back', prone: 'Lie face-down', bench: 'Bench', benchback: 'Lie on bench', benchprone: 'Bench, face-down' };
 
 /* ---------- the library — names and aliases match plans.ts, so figureFor(name) keeps working ---------- */
-const UP = C(0.05, 0.74, 0.13, [0, 0, 1]);
+const UP = C(0.03, 0.81, 0.17, [0, 0, 1]);
 const GOB = C(0.19, 0.155, 0.055, [-0.1, -1, 0.35], [0.2, 1, 0]);
-const DB0 = H(0.05, -0.545, 0.06, [-1, 0, 0.1]), DB1 = H(-0.1, -0.545, -0.02, [-1, 0, 0.3]);
+const DB0 = H(0.05, -0.545, 0.06, [-1, 0, 0.1]), DB1 = H(-0.1, -0.57, -0.02, [-1, 0, 0.3]);
 const SEAT: KeyIn = { pelvis: -3, spine: -2, chest: -2, hip: two(Lg(86, 12, 10)), knee: [88, 88], anchor: 'pelvis' };
 const BACK: KeyIn = { pelvis: -90, hip: two(Lg(45, 6)), knee: [90, 90], hand: two(ARMS_SIDE), anchor: 'feet' };
 const FOURS: KeyIn = { pelvis: 80, head: 8, hip: two(Lg(80)), knee: [90, 90], foot: [198, 198], hand: two(PLANT0), anchor: 'knees' };
@@ -686,8 +691,8 @@ const LIB: [string, FigureDef[]][] = [
 	['Lifts', [
 		{ id: 'goblet', name: 'Goblet Squat', kind: 'rep', tempo: [3, 1, 1, 0], labels: ['Lower', 'Pause', 'Drive', 'Top'], ecc: true, props: ['kb'],
 			cue: 'hips drop between the heels, knees forward, torso tips just enough to keep the bell over mid-foot',
-			k0: { neck: -2, hip: two(Lg(4, 12, 18)), knee: [4, 4], hand: two(GOB) },
-			k1: { pelvis: 40, spine: -8, chest: -6, neck: -14, head: -4, hip: two(Lg(114, 20, 20)), knee: [115, 115], hand: two(GOB) } },
+			k0: { neck: -2, hip: two(Lg(4, 8, 24)), knee: [4, 4], hand: two(GOB) },
+			k1: { pelvis: 28, spine: 0, neck: -12, head: -4, hip: two(Lg(114, 27, 0)), knee: [121, 121], hand: two(GOB) } },
 		{ id: 'rdl', name: 'Romanian Deadlift', kind: 'rep', tempo: [3, 0, 1, 1], labels: ['Hinge', 'Bottom', 'Stand', 'Squeeze'], ecc: true, props: ['db'],
 			cue: 'hips travel back, knees stay soft, back flat; the bar slides down the thighs',
 			k0: { chest: 2, hip: two(Lg(0, 4, 4)), knee: [4, 4], hand: two(DB0) },
@@ -735,8 +740,8 @@ const LIB: [string, FigureDef[]][] = [
 			k0: { chest: 2, neck: -2, anchor: 'toes' }, k1: { chest: 2, neck: -2, foot: [-32, -32], anchor: 'toes' } },
 		{ id: 'gobletdeep', name: 'Deep Goblet Squat', kind: 'rep', tempo: [3, 1, 1, 0], labels: ['Lower', 'Pause', 'Drive', 'Top'], ecc: true, props: ['kb'],
 			cue: 'same squat, hips all the way down to the calves, torso tips a little more',
-			k0: { neck: -2, hip: two(Lg(4, 12, 18)), knee: [4, 4], hand: two(GOB) },
-			k1: { pelvis: 44, spine: -8, chest: -6, neck: -16, head: -4, hip: two(Lg(124, 22, 22)), knee: [134, 134], hand: two(GOB) } },
+			k0: { neck: -2, hip: two(Lg(4, 8, 24)), knee: [4, 4], hand: two(GOB) },
+			k1: { pelvis: 24, spine: 4, neck: -12, head: -4, hip: two(Lg(134, 28, -14)), knee: [143, 143], hand: two(GOB) } },
 		{ id: 'facepull', name: 'Face Pull', aliases: ['Band Face Pull'], kind: 'rep', tempo: [1, 1, 2, 0], labels: ['Pull', 'Hold', 'Return', 'Reach'], ecc: false, props: ['cableF'], yaw: 30,
 			cue: 'split stance, cable at face height; the rope comes to the eyes with the elbow high and travelling behind',
 			k0: { chest: 2, hip: [Lg(-12), Lg(12)], knee: [0, 8], hand: two(C(0.55, 0.25, 0.1, [-0.5, 0, 1])) },
@@ -751,8 +756,8 @@ const LIB: [string, FigureDef[]][] = [
 			k1: { roll: -76, lift: 0.24, hip: [Lg(0, -18, 0), Lg(7, 15, -1)], knee: [2, 94], foot: [-20, 40], hand: [PL(0.27, 0.03, 0, [0, -1, 0.35]), C(0.02, -0.26, 0.2, [-0.6, 0, 1])], anchor: 'pelvis' } },
 		{ id: 'deadbug', name: 'Dead Bug', base: 'back', kind: 'rep', tempo: [2, 1, 2, 0], labels: ['Reach', 'Hold', 'Return', '—'], ecc: false, alt: true, yaw: 25, pitch: 16,
 			cue: 'on the back, arms up, knees at 90°; one arm reaches overhead as the opposite leg extends, low back stays down',
-			k0: { pelvis: -90, hip: two(Lg(90, 8)), knee: [90, 90], foot: [55, 55], hand: two(C(0.55, 0.12, 0.18, [0, 0, 1])), anchor: 'pelvis' },
-			k1: { pelvis: -90, hip: [Lg(90, 8), Lg(18, 8)], knee: [90, 10], foot: [55, 62], hand: [C(0.12, 0.62, 0.2, [0, 0, 1]), C(0.55, 0.12, 0.18, [0, 0, 1])], anchor: 'pelvis' } },
+			k0: { pelvis: -90, hip: two(Lg(90, 8)), knee: [90, 90], foot: [55, 55], hand: two(C(0.6, 0.12, 0.18, [0, 0, 1])), anchor: 'pelvis' },
+			k1: { pelvis: -90, hip: [Lg(90, 8), Lg(18, 8)], knee: [90, 10], foot: [55, 62], hand: [C(0.1, 0.78, 0.2, [0, 0, 1]), C(0.6, 0.12, 0.18, [0, 0, 1])], anchor: 'pelvis' } },
 		{ id: 'sideplank', name: 'Side Plank', base: 'sit', kind: 'hold', hold: 30, breath: [2, 3], yaw: 38, pitch: 12, free: [0, 1],
 			cue: 'a hold on the forearm, one straight line from shoulder to heel, top arm to the ceiling. A breath, no pulse',
 			k0: { roll: -84, hip: [Lg(0, 1), Lg(0, -13)], knee: [0, 0], foot: [-8, -8], hand: [PL(0.27, 0.03, 0, [0, -1, 0.35]), C(0, 0.2, 0.72, [0, 1, 0])], anchor: 'pelvis' },
@@ -828,14 +833,14 @@ const LIB: [string, FigureDef[]][] = [
 			cue: 'a long low lunge, back knee down, both hands on the mat inside the front foot; the hips sink forward and the chest comes low',
 			k0: { pelvis: 38, spine: 18, chest: 12, neck: -24, head: -10, hip: [Lg(0, 2, -2), Lg(144, 33, 2)], knee: [54, 98], foot: [198, 0], hand: two(PL(0.0, 0.035, -0.04, [-0.8, 0, 0.6])), anchor: 'footR' },
 			k1: { pelvis: 36, spine: 22, chest: 16, neck: -26, head: -10, hip: [Lg(-15, 2, -1), Lg(152, 38, -1)], knee: [38, 105], foot: [198, 0], hand: two(PL(0.0, 0.035, -0.04, [-0.8, 0, 0.6])), anchor: 'footR' } },
-		{ id: 'deepsquat', name: 'Deep Squat Hold', kind: 'stretch', hold: 45, breath: [3, 5], yaw: 40,
+		{ id: 'deepsquat', name: 'Deep Squat Hold', kind: 'stretch', hold: 45, breath: [3, 5], yaw: 35, pitch: 8,
 			cue: 'the bottom of a squat, heels down, the elbows inside the knees and the palms together, pressing the knees out',
-			k0: { pelvis: 36, spine: 6, neck: -10, hip: two(Lg(116, 26, 24)), knee: [118, 118], hand: two(C(0.24, 0.06, 0.02, [-0.2, -1, 0.9])) },
-			k1: { pelvis: 38, spine: 8, chest: 2, neck: -14, hip: two(Lg(132, 32, 24)), knee: [130, 130], hand: two(C(0.24, 0.06, 0.02, [-0.2, -1, 0.9])) } },
-		{ id: 'squattwist', name: 'Deep Squat Twist', kind: 'rep', tempo: [2, 2, 2, 0], labels: ['Reach up', 'Hold', 'Lower', 'Change'], ecc: false, alt: true, yaw: 50, pitch: 14,
+			k0: { pelvis: 22, spine: 8, chest: 2, neck: -10, hip: two(Lg(127, 34, -14)), knee: [139, 139], hand: two(C(0.23, 0.18, 0.018, [0, -1, 1], [0.35, 1, 0])) },
+			k1: { pelvis: 22, spine: 8, chest: 2, neck: -10, hip: two(Lg(141, 32, -23)), knee: [146, 146], hand: two(C(0.23, 0.18, 0.018, [0, -1, 1], [0.35, 1, 0])) } },
+		{ id: 'squattwist', name: 'Deep Squat Twist', kind: 'rep', tempo: [2, 2, 2, 0], labels: ['Reach up', 'Hold', 'Lower', 'Change'], ecc: false, alt: true, yaw: 60, pitch: 14,
 			cue: 'staying at the bottom of the squat, one hand on the floor; the chest turns and the other arm reaches to the ceiling',
-			k0: { pelvis: 46, spine: 18, chest: 8, neck: -14, hip: two(Lg(134, 32, 24)), knee: [128, 128], hand: two(PL(0.1, 0.05, -0.05, [-1, 0, 0.3])) },
-			k1: { pelvis: 46, spine: 18, chest: 8, twist: -45, neck: -6, hip: two(Lg(134, 32, 24)), knee: [128, 128], hand: [PL(0.1, 0.05, -0.05, [-1, 0, 0.3]), C(0, 0.24, 0.72, [0, 1, 0])] } },
+			k0: { pelvis: 32, spine: 24, chest: 14, neck: -18, hip: two(Lg(148, 32, -19)), knee: [143, 143], hand: two(PL(0.04, 0.05, -0.08, [-1, 0, 0.3])) },
+			k1: { pelvis: 32, spine: 24, chest: 14, twist: -45, neck: -10, hip: two(Lg(148, 32, -19)), knee: [143, 143], hand: [PL(0.04, 0.05, -0.08, [-1, 0, 0.3]), C(0, 0.24, 0.72, [0, 1, 0])] } },
 		{ id: 'sideshift', name: 'Side Lunge Shift', kind: 'rep', tempo: [2, 1, 2, 1], labels: ['Shift', 'Sit', 'Shift', 'Sit'], ecc: true, yaw: 85, pitch: 10,
 			cue: 'front view: feet very wide, sitting low into one leg with the other straight, then across to the other side',
 			k0: { pelvis: 34, spine: -4, neck: -14, hip: [Lg(52, 60, 0), Lg(120, 36, -12)], knee: [4, 112], hand: two(C(0.24, 0.06, 0.02, [-0.2, -1, 0.9])) },
@@ -927,8 +932,8 @@ const LIB: [string, FigureDef[]][] = [
 			k1: { pelvis: -90, roll: 58, twist: 45, hip: [Lg(86, -28, -3), Lg(86, 30, 7)], knee: [82, 82], foot: [81, 136], hand: WIDE, anchor: 'pelvis' } },
 		{ id: 'downdog', name: 'Downward Dog', base: 'floor', kind: 'hold', hold: 30, breath: [2, 3],
 			cue: 'hands and feet down, hips the apex, head between the arms',
-			k0: { pelvis: 126, hip: two(Lg(92)), knee: [14, 14], foot: [-14, -14], hand: two(PL(0.3, 0.035, -0.01, [-0.3, 0.3, 1])), anchor: 'toes' },
-			k1: { pelvis: 134, hip: two(Lg(98)), knee: [4, 4], foot: [-12, -12], hand: two(PL(0.3, 0.035, -0.01, [-0.3, 0.3, 1])), anchor: 'toes' } },
+			k0: { pelvis: 126, hip: two(Lg(92)), knee: [14, 14], foot: [-14, -14], hand: two(PL(0.37, 0.035, -0.01, [-0.3, 0.3, 1])), anchor: 'toes' },
+			k1: { pelvis: 134, hip: two(Lg(98)), knee: [4, 4], foot: [-12, -12], hand: two(PL(0.37, 0.035, -0.01, [-0.3, 0.3, 1])), anchor: 'toes' } },
 		{ id: 'puppy', name: 'Puppy Pose', base: 'floor', kind: 'stretch', hold: 60, breath: [3, 5],
 			cue: 'hips stacked over the knees, chest and arms down the mat, forehead down',
 			k0: X(FOURS, { pelvis: 104, neck: 6, hip: two(Lg(104)), hand: two(PL(0.41, 0.03, 0, [1, 0.5, 0.3])) }),
@@ -995,8 +1000,8 @@ const LIB: [string, FigureDef[]][] = [
 	['Floor cards', [
 		{ id: 'squat', name: 'Squats', aliases: ['Bodyweight Squat', 'Bodyweight squats'], kind: 'rep', tempo: [2, 0, 1, 0], labels: ['Lower', 'Bottom', 'Stand', 'Top'], ecc: true,
 			cue: 'feet flat; the hips sit back and down past the knees while both arms reach straight forward',
-			k0: { neck: -2, hip: two(Lg(4, 12, 18)), knee: [4, 4], hand: two(HANG) },
-			k1: { pelvis: 40, spine: -8, chest: -6, neck: -14, head: -4, hip: two(Lg(114, 20, 20)), knee: [115, 115], hand: two(H(0.6, 0, -0.02, [0, -1, 0.2])) } },
+			k0: { neck: -2, hip: two(Lg(4, 8, 24)), knee: [4, 4], hand: two(HANG) },
+			k1: { pelvis: 32, spine: -2, neck: -14, head: -4, hip: two(Lg(114, 26, 2)), knee: [117, 117], hand: two(H(0.61, 0.02, -0.02, [0, -1, 0.2])) } },
 		{ id: 'pikepush', name: 'Pike Push-ups', base: 'floor', kind: 'rep', tempo: [2, 0, 1, 0], labels: ['Lower', 'Bottom', 'Press', 'Top'], ecc: true,
 			cue: 'hips high in an upside-down V; the elbows bend and the top of the head lowers toward the floor just ahead of the hands',
 			k0: { pelvis: 130, neck: 4, hip: two(Lg(95)), knee: [0, 0], foot: [-30, -30], hand: two(PL(0.12, 0.035, -0.01, [-0.7, 0.3, 0.6])), anchor: 'toes' },
