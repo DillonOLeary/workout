@@ -781,6 +781,9 @@ src/routes/
 ├─ login/                          Sign in with a passkey · New here? Start a ledger with one — both run against /passkey
 ├─ passkey/+server.ts              POST JSON: both halves of a passkey ceremony (signin · signup · add), the one endpoint that is not a form action
 ├─ logout/+page.server.ts          POST signs out (CSRF-checked); a GET just redirects
+├─ mcp/+server.ts                 POST JSON-RPC: the MCP endpoint, read-only, a bearer token not the cookie (§3, the MCP endpoint)
+├─ oauth/                          authorize (the Allow page) · token · register — the OAuth server /mcp signs in through
+├─ .well-known/                    oauth-protected-resource · oauth-authorization-server — where an MCP client finds the above
 └─ (app)/                          layout GROUP — every page inside requires the cookie
    ├─ +layout.server.ts            ONE load for all pages: programmes composed with this person's practices, goals and rest, plus the stream
    ├─ (tabs)/                      nested group — the locked frame with the tab bar at its foot, three tabs
@@ -799,7 +802,7 @@ src/routes/
 
 src/lib/
 ├─ domain/        the layers of §2 — pure, no I/O; README.md is the contract, __snapshots__/ the freeze
-├─ server/        db.ts (the connection string, plain SQL), eventStore.ts (a pg client per request), ledger.ts, auth.ts (the cookies), passkeys.ts, uid.ts
+├─ server/        db.ts (the connection string, plain SQL), eventStore.ts (a pg client per request), ledger.ts, auth.ts (the cookies), passkeys.ts, uid.ts, oauth.ts + mcp.ts (the MCP endpoint), csrf.ts
 ├─ passkey.ts     a ceremony from the browser's side: challenge, prompt, check — the WebAuthn library loads only when one runs
 ├─ ui/            the kit — twelve parts, props only, no domain imports: Caption, Title, Note, Card, Primary, Row, Stepper, Switch, Cell, SetTable, Sheet, Slot
 ├─ floor/         bell, wake-lock, entry-queue, countdown — the floor's machinery, no markup
@@ -862,7 +865,7 @@ Things to notice:
   plans, events, activePlanId, practicesOn, goals, rest, activeSession, latestSession }` once;
   every child page receives it as `data` and picks its plan with
   `data.plans.find((p) => p.id === data.activePlanId)`.
-- **Form actions are the only mutations** but one: `/passkey` (above). No API routes, no fetch handlers —
+- **Form actions are the only mutations** but one: `/passkey` (above). No API routes, no fetch handlers (the MCP endpoint below only reads) —
   `<form method="POST" action="?/start">` works with JS disabled, and
   `use:enhance` upgrades it to a fetch that re-runs `load` and updates `data`
   in place. The kit's `Primary` and `Switch` take `type="submit"`, so a
@@ -876,6 +879,36 @@ Things to notice:
 - **The URL is state you read, not store.** Pages read `page.url` from
   `$app/state` (the runes-era module; `$app/stores` is the old one): the
   floor keeps its step in `?step=`, so a reload lands on the same set.
+
+### The MCP endpoint — the ledger, read by an assistant
+
+`/mcp` lets an MCP client (Claude, added as a custom connector) read the
+ledger: [mcp.ts](src/lib/server/mcp.ts) answers JSON-RPC, and its three tools,
+`recent_sessions`, `exercise_history` and `this_week`, are the same projections
+the screens fold, so nothing new learns the stream. It speaks the Streamable
+HTTP transport in its plainest form: one POST, one JSON answer, no stream and
+no session, so it fits a Worker's one-connection-per-request rule unchanged.
+It writes nothing yet; a write tool would be a command through `tryCommand`,
+stamped at the edge like a form action.
+
+It signs in by OAuth, the way an MCP client expects, and
+[oauth.ts](src/lib/server/oauth.ts) keeps no state, like the passkey ceremony:
+the client id is its signed registration, the code and both tokens are signed
+blobs (HMAC with `LEDGER_PEPPER`), so there is no table and no migration. The
+flow: the client reads `/.well-known/oauth-protected-resource`, registers at
+`/oauth/register`, sends you to `/oauth/authorize` (login first if signed out,
+back after through `?next=`), you tap Allow, and it trades the code plus its
+PKCE verifier at `/oauth/token` for an hour's access token and a 90-day
+refresh token. The cost of no state is revocation: a token lives until it
+expires, and only rotating `LEDGER_PEPPER` ends them all (and signs every
+phone out). A code is not single-use either; five minutes and PKCE bound it.
+
+The token endpoint is why SvelteKit's own CSRF check is off
+(`csrf.trustedOrigins: ['*']`): kit runs it before any hook and refuses a form
+POST with no `Origin`, which is exactly what an OAuth client sends. The same
+check now runs first in `hooks.server.ts` ([csrf.ts](src/lib/server/csrf.ts)),
+with `/oauth/token` the one path exempt; it carries no cookie, so there is
+nothing to forge.
 
 ## 4. Svelte 5: the runes tour
 

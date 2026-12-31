@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
+	import { nextAfterLogin } from '$lib/next';
 	import { Note, Primary } from '$lib/ui';
 	import { passkey } from '$lib/passkey';
 
@@ -10,7 +12,7 @@
 		message = null;
 		const r = await passkey(kind);
 		busy = false;
-		if (r.ok) await goto('/', { replaceState: true, invalidateAll: true });
+		if (r.ok) await goto(nextAfterLogin(page.url.searchParams.get('next')), { replaceState: true, invalidateAll: true });
 		else message = r.message;
 	}
 </script>

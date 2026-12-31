@@ -16,7 +16,9 @@ export default defineConfig(({ mode }) => {
 						filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 				},
 
-				adapter: adapter()
+				adapter: adapter(),
+				// the origin check moves to hooks.server.ts, which exempts the OAuth token endpoint
+				csrf: { trustedOrigins: ['*'] }
 			})
 		]
 	};

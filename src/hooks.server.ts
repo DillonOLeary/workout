@@ -1,12 +1,17 @@
 import type { Handle } from '@sveltejs/kit';
+import { dev } from '$app/environment';
 import { setRuntimeConnectionString } from '$lib/server/db';
 import { setAuthCookie, verifyAuthCookie } from '$lib/server/auth';
+import { crossSiteForm } from '$lib/server/csrf';
 
 // On Cloudflare the HYPERDRIVE binding (the edge pooler) replaces env.DB; the dev adapter emulates it, and with no platform the setter is a no-op.
 export const handle: Handle = ({ event, resolve }) => {
 	setRuntimeConnectionString(event.platform?.env?.HYPERDRIVE?.connectionString);
 
 	const { url } = event;
+
+	// kit's CSRF check, moved here so the OAuth token endpoint can be exempt (src/lib/server/csrf.ts)
+	if (!dev && crossSiteForm(event.request, url)) return new Response(`Cross-site ${event.request.method} form submissions are forbidden`, { status: 403 });
 
 	// Retired URLs, all in one place — permanent redirects.
 	if (url.hostname === 'workout.dillonoleary.com') {
