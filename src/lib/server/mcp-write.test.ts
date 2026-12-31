@@ -103,6 +103,26 @@ describe('a workout already over', () => {
 		expect(await l.ask('remove_workout', { session: logged.session })).toEqual({ note: 'That workout was already removed.' });
 		expect((await l.ask('log_past_workout', run)).logged.minutes).toBe(32);
 	});
+	it('takes how far a run went when it was said', async () => {
+		const l = ledger();
+		expect((await l.ask('log_past_workout', { ...run, miles: 3.1 })).logged).toMatchObject({ minutes: 32, miles: 3.1, summary: '32 min · 3.1 mi' });
+		// a fix to one number keeps the other
+		expect((await l.ask('correct_sets', { exercise: 'Easy run', sets: [{ set: 1, minutes: 30 }] })).corrected).toMatchObject({ minutes: 30, miles: 3.1 });
+		expect((await l.ask('correct_sets', { exercise: 'Easy run', sets: [{ set: 1, miles: 3.4 }] })).corrected).toMatchObject({ minutes: 30, miles: 3.4 });
+		expect((await l.ask('log_past_workout', { ...run, time: '09:30' })).logged).not.toHaveProperty('miles');
+		expect(await l.no('log_past_workout', { ...run, time: '10:30', miles: '3' })).toContain('must be a number');
+		expect(await l.no('log_past_workout', { ...run, routine: 'Yoga class', miles: 3 })).toBe('Only a run has a distance.');
+		expect(await l.no('log_past_workout', { ...run, routine: GYM_A, as_planned: true, miles: 3 })).toBe('Only a run has a distance.');
+	});
+	it('logs a live run once, however its distance is rounded', async () => {
+		const l = ledger();
+		await l.ask('start_workout', { routine: 'Easy run' });
+		const sent = { exercise: 'Easy run', sets: [{ set: 1, minutes: 31.6, miles: 3.114 }] };
+		expect((await l.ask('log_sets', sent)).workout).toMatchObject({ minutes: 32, miles: 3.11 });
+		expect((await l.ask('log_sets', sent)).logged).toBe(0);
+		expect(await l.no('log_sets', { exercise: 'Easy run', sets: [{ set: 1, minutes: 32, miles: 4 }] })).toBe('Set 1 of Easy run is already logged as 32 min · 3.11 mi. Use correct_sets to change it.');
+		expect(await l.no('log_sets', { exercise: 'Easy run', sets: [{ set: 2, miles: 3 }] })).toBe('Easy run is counted in minutes, and miles if known.');
+	});
 	it('takes a class by its minutes, a lift by its sets or as the plan had it', async () => {
 		const l = ledger();
 		expect((await l.ask('log_past_workout', { ...run, routine: 'Yoga class', minutes: 75 })).logged).toMatchObject({ discipline: 'yoga', minutes: 75 });

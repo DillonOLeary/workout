@@ -81,6 +81,18 @@ describe('decide — the measure validates on its own branch', () => {
 		const [e] = decide(log({ of: 'duration', minutes: 31.6 }), open());
 		expect(e.type === 'EntryLogged' && e.data.measure).toEqual({ of: 'duration', minutes: 32 });
 	});
+	it('takes how far a run went, or not, and only for a run', () => {
+		const far = (miles: number) => log({ of: 'duration', minutes: 32, miles });
+		const run = evolve(initialState(), { type: 'SessionStarted', data: { session: 's1', plan: 'p', at: AT, mode: 'live', discipline: 'run', routine: 'run' } });
+		const [e] = decide(far(3.114), run);
+		expect(e.type === 'EntryLogged' && e.data.measure).toEqual({ of: 'duration', minutes: 32, miles: 3.11 });
+		for (const miles of [0, -1, 0.004, 101, NaN]) expect(() => decide(far(miles), run)).toThrow(/distance/);
+		expect(() => decide(far(3), open())).toThrow('Only a run has a distance.');
+		const ran = evolve(run, e);
+		const fix = (miles?: number): LedgerCommand => ({ type: 'CorrectEntry', data: { session: 's1', item: e.type === 'EntryLogged' ? e.data.item : '', index: 1, at: AT, measure: { of: 'duration', minutes: 32, ...(miles ? { miles } : {}) } } });
+		expect(decide(fix(4), ran)[0].data).toMatchObject({ measure: { miles: 4 } });
+		expect(decide(fix(), ran)[0].data).toMatchObject({ measure: { of: 'duration', minutes: 32 } });
+	});
 	it('accepts a bare step', () => {
 		expect(decide(log({ of: 'step' }, { item: 'Warm-up' }), open())).toHaveLength(1);
 	});
@@ -117,6 +129,12 @@ describe('decide — LogAfter writes a closed session in one shot', () => {
 		expect(out[0].type === 'SessionStarted' && out[0].data).toMatchObject({ mode: 'after', discipline: 'run', routine: 'run' });
 		expect(out[0].data.at).toBe('2026-08-23T17:28:00.000Z');
 		expect(out[2]).toEqual({ type: 'SessionFinished', data: { session: 'r1', at: AT } });
+	});
+	it('keeps a run’s distance, and refuses one on a class', () => {
+		const entries = [{ item: 'Easy run', index: 1, measure: { of: 'duration' as const, minutes: 32, miles: 3.1 } }];
+		expect(decide(after({ entries }), initialState())[1].data).toMatchObject({ measure: { minutes: 32, miles: 3.1 } });
+		const boxing = after({ entries });
+		expect(() => decide({ ...boxing, data: { ...boxing.data, discipline: 'box', routine: 'boxing' } } as LedgerCommand, initialState())).toThrow('Only a run has a distance.');
 	});
 	it('never leaves a session open — with or without a lift in progress', () => {
 		const busy = decide(after(), open()).reduce(evolve, open());

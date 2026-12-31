@@ -7,7 +7,7 @@ import { loadOf, measureFor, type Measure } from '$lib/domain/measure';
 import { DEFAULT_REST, PRACTICES, exerciseNamed, routineTitle, type Exercise, type Plan } from '$lib/domain/plan';
 import { SHIPPED_PLANS } from '$lib/domain/plans';
 import { suggest, type Suggestion } from '$lib/domain/progression';
-import { goals, historyFor, practicesOn, sessionSummaryOf, type SessionView } from '$lib/domain/projections';
+import { goals, historyFor, practicesOn, sessionMiles, sessionSummaryOf, type SessionView } from '$lib/domain/projections';
 import { roundsFor, weekProgress } from '$lib/domain/week';
 
 // What the MCP tools share: their shape, how one refuses, and the few views more than one of them answers with.
@@ -75,19 +75,23 @@ export const plannedSets = (s: Suggestion, ex: Exercise): Measure[] =>
 	s.kind === 'load' ? s.sets.map((x) => measureFor(ex, { load: x.weight, count: x.reps })) : s.sets.map((x) => measureFor(ex, { load: 0, count: x.count, target: x.count }));
 
 /** One session, as every tool answers with it. */
-export const sessionOf = (s: SessionView, tz: Zone) => ({
-	session: s.id,
-	at: s.at,
-	date: fmtDate(s.at, tz),
-	routine: titleOf(s.plan, s.workout.routine),
-	...(s.workout.rounds !== undefined ? { rounds: s.workout.rounds } : {}),
-	discipline: s.discipline,
-	mode: s.mode,
-	finished: s.finished,
-	summary: sessionSummaryOf(s),
-	minutes: s.minutes,
-	exercises: s.rows.map((r) => ({ name: r.item, ...setsOf(r.item, r.sets) }))
-});
+export const sessionOf = (s: SessionView, tz: Zone) => {
+	const miles = sessionMiles(s);
+	return {
+		session: s.id,
+		at: s.at,
+		date: fmtDate(s.at, tz),
+		routine: titleOf(s.plan, s.workout.routine),
+		...(s.workout.rounds !== undefined ? { rounds: s.workout.rounds } : {}),
+		discipline: s.discipline,
+		mode: s.mode,
+		finished: s.finished,
+		summary: sessionSummaryOf(s),
+		minutes: s.minutes,
+		...(miles !== undefined ? { miles } : {}),
+		exercises: s.rows.map((r) => ({ name: r.item, ...setsOf(r.item, r.sets) }))
+	};
+};
 
 /** The set-up a person can change: programme, practices and rest. */
 export const settingsOf = (events: LedgerEvent[], plan: Plan, now: number, tz: Zone) => ({ programme: plan.name, practices: practices(events, plan, now, tz), rest_seconds: plan.rest ?? DEFAULT_REST });

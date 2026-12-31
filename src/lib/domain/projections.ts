@@ -32,7 +32,7 @@ export type SessionView = {
 	/** minutes from duration entries */
 	minutes: number;
 	/** each duration entry, by identity — what a correction to the run names */
-	durations: { item: string; index: number; minutes: number }[];
+	durations: { item: string; index: number; minutes: number; miles?: number }[];
 	/** prep steps that happened (warm-up, cooldown, walks) — tracked, never a ledger line */
 	prep: number;
 	/** every entry, whatever it measured */
@@ -99,7 +99,7 @@ function foldSessions(events: LedgerEvent[]): SessionView[] {
 				if (m.of === 'step') view.prep++;
 				else if (m.of === 'duration') {
 					view.minutes += m.minutes;
-					view.durations.push({ item: en.item, index: en.index, minutes: m.minutes });
+					view.durations.push({ item: en.item, index: en.index, minutes: m.minutes, ...(m.miles !== undefined ? { miles: m.miles } : {}) });
 				} else if (isSet(m)) {
 					let row = rows.find((r) => r.item === en.item);
 					if (!row) {
@@ -122,12 +122,18 @@ function foldSessions(events: LedgerEvent[]): SessionView[] {
 /** A live session left open longer than this was not a workout of that length — it was forgotten; its minutes are not shown. */
 const WALKED_CAP_MINUTES = 240;
 
-/** What a session came to, as the Ledger and Today's Undo both say it: its sets (or holds) and its minutes — a run's, or the time walked on the floor. */
+/** How far a session went, or undefined when nobody said. */
+export function sessionMiles(s: SessionView): number | undefined {
+	const said = s.durations.flatMap((d) => d.miles ?? []);
+	return said.length ? said.reduce((a, b) => a + b) : undefined;
+}
+
+/** What a session came to, as the Ledger and Today's Undo both say it: its sets (or holds), its minutes — a run's, or the time walked on the floor — and how far a run went. */
 export function sessionSummaryOf(s: SessionView): string {
 	const sets = s.rows.reduce((n, r) => n + r.sets.length, 0);
 	const holds = sets > 0 && s.rows.every((r) => r.sets.every((m) => m.of === 'hold'));
 	const walked = s.mode === 'live' && s.finishedAt ? Math.round((Date.parse(s.finishedAt) - Date.parse(s.at)) / 60000) : 0;
-	return sessionSummary({ sets, holds, minutes: s.minutes || (walked > 0 && walked <= WALKED_CAP_MINUTES ? walked : 0) });
+	return sessionSummary({ sets, holds, minutes: s.minutes || (walked > 0 && walked <= WALKED_CAP_MINUTES ? walked : 0), miles: sessionMiles(s) });
 }
 
 /** One session's entries in arrival order, each with any correction applied to its measure. */

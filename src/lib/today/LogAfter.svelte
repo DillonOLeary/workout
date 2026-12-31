@@ -7,11 +7,11 @@
 	import { Caption, Note, Primary, Row, Sheet, Stepper, Switch } from '$lib/ui';
 	import type { AfterEntry } from '$lib/domain/commands';
 	import type { LedgerEvent } from '$lib/domain/events';
-	import { clockLabel, levelLine, loadShort, setsLine } from '$lib/domain/labels';
-	import { measureFor } from '$lib/domain/measure';
+	import { clockLabel, levelLine, loadShort, milesLabel, runValue, setsLine } from '$lib/domain/labels';
+	import { measureFor, runMeasure } from '$lib/domain/measure';
 	import { CLASS_MINUTES, classKeys, disciplineOf, levelsOf, routineTitle, type Exercise, type Plan } from '$lib/domain/plan';
 	import { historyFor } from '$lib/domain/projections';
-	import { bumpCount, bumpLoad, suggest } from '$lib/domain/progression';
+	import { bumpCount, bumpLoad, bumpMiles, suggest } from '$lib/domain/progression';
 	import { estimateMinutes, routineExercises, sessionSteps } from '$lib/domain/steps';
 	import { roundsFor } from '$lib/domain/week';
 
@@ -25,7 +25,7 @@
 	let afterEx = $derived(routineExercises(plan, { routine, ...(afterRounds !== undefined ? { rounds: afterRounds } : {}) }));
 	let isClass = $derived(classes.includes(routine));
 	let isRun = $derived(afterEx.some((e) => e.kind === 'run'));
-	// a lift or the floor is sets you change; yoga and the stretch go in as the plan wrote them; a run and a class are their length
+	// a lift or the floor is sets you change; yoga and the stretch go in as the plan wrote them; a run is its length and, if you know it, how far; a class is its length
 	let editable = $derived(!isClass && ['lift', 'bodyweight'].includes(disciplineOf(plan, routine) ?? ''));
 	const days = Array.from({ length: 7 }, (_, d) => {
 		const n = new Date(now);
@@ -38,6 +38,7 @@
 	let startMin = $state(0);
 	let startSet = $state(false);
 	let len = $state(0);
+	let miles = $state<number | undefined>();
 	let afterError = $state('');
 	// the session's id is made when the sheet opens, not when it posts: a second tap or a resend over a slow link is the same session, and the decider refuses it
 	let sessionId = $state('');
@@ -52,6 +53,7 @@
 	}
 	function choose(r: string) {
 		openEx = null;
+		miles = undefined;
 		const rounds = roundsFor(events, plan, r);
 		const w = { routine: r, ...(rounds !== undefined ? { rounds } : {}) };
 		afterSets = Object.fromEntries(routineExercises(plan, w).map((ex) => [ex.name, { did: true, sets: planned(ex) }]));
@@ -83,11 +85,11 @@
 	const measuresOf = (ex: Exercise, sets: AfterSet[]) => sets.map((x) => measureFor(ex, { load: x.load, count: x.count, target: x.target }));
 
 	let entries = $derived.by((): AfterEntry[] => {
-		if (isClass) return [{ item: afterTitle, index: 1, measure: { of: 'duration', minutes: len } }];
+		if (isClass) return [{ item: afterTitle, index: 1, measure: runMeasure(len) }];
 		const out: AfterEntry[] = [];
 		for (const ex of afterEx) {
 			if (ex.kind === 'run') {
-				out.push({ item: ex.name, index: 1, measure: { of: 'duration', minutes: len } });
+				out.push({ item: ex.name, index: 1, measure: runMeasure(len, miles) });
 				continue;
 			}
 			const a = afterSets[ex.name];
@@ -106,9 +108,9 @@
 	let afterSummary = $derived.by(() => {
 		const day = whenIdx === 0 ? 'today' : whenIdx === 1 ? 'yesterday' : days[whenIdx].label;
 		if (editable) return `${afterTitle} · ${afterSetCount} ${afterSetCount === 1 ? 'set' : 'sets'} · ~${len} min · ${day}. Fix any set from the Ledger afterwards.`;
-		return `${afterTitle} · ${len} min · ${day} at ${clockLabel(startMin)}.`;
+		return `${afterTitle} · ${runValue(len, miles)} · ${day} at ${clockLabel(startMin)}.`;
 	});
-	const asWritten = (d: string | undefined) => (isRun ? 'The length is the run.' : `Written with the plan’s ${d === 'yoga' ? 'poses' : 'holds'} — the length is what changes.`);
+	const asWritten = (d: string | undefined) => (isRun ? 'The length is the run. How far is yours to add, or leave out.' : `Written with the plan’s ${d === 'yoga' ? 'poses' : 'holds'} — the length is what changes.`);
 </script>
 
 <Sheet open={after} title="Log {afterTitle}" onclose={() => (after = false)}>
@@ -125,6 +127,11 @@
 		<Row label={isClass ? 'Class length' : 'Length'} sub={isClass ? 'the class' : isRun ? 'the run' : editable ? 'roughly' : 'how long'}>
 			<Stepper value="{len} min" label="length" onstep={(d) => (len = Math.min(600, Math.max(5, len + d * (isClass ? 15 : 5))))} />
 		</Row>
+		{#if isRun}
+			<Row label="Distance" sub="optional">
+				<Stepper value={miles === undefined ? '—' : milesLabel(miles)} label="distance" onstep={(d) => (miles = bumpMiles(miles, len, d))} onclear={miles === undefined ? undefined : () => (miles = undefined)} />
+			</Row>
+		{/if}
 	</div>
 
 	{#if isClass}

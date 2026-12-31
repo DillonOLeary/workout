@@ -43,7 +43,7 @@ export async function handleRpc(msg: RpcRequest, ctx: RpcContext): Promise<RpcRe
 				protocolVersion: VERSIONS.includes(asked) ? asked : VERSIONS[0],
 				capabilities: { tools: {} },
 				serverInfo: { name: 'ledger', version: '0.1.0' },
-				instructions: `One person’s training ledger: their sessions, sets, plan and settings. Loads are in pounds; "lb each hand" is per dumbbell. A "date" is the day in ${ctx.tz}; an "at" is UTC. ${ctx.write ? WRITING : READ_ONLY}`
+				instructions: `One person’s training ledger: their sessions, sets, plan and settings. Loads are in pounds and distances in miles; "lb each hand" is per dumbbell. A "date" is the day in ${ctx.tz}; an "at" is UTC. ${ctx.write ? WRITING : READ_ONLY}`
 			});
 		}
 		case 'ping':

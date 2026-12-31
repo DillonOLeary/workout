@@ -1,6 +1,7 @@
 <script lang="ts">
 	/**
 	 * The only number editor: −  value  +, 44px targets, never a keyboard. `onstep` gets +1 or −1; the parent owns the number.
+	 * `onclear`, for a number that may be left out, adds a × that takes it away.
 	 * `size` md is the plan's 40px box · sm the row's 36px · xs the log-after set's 32px keys, two to a row · bare is the floor's tile (no box, big digits) · pair the ledger's two square keys.
 	 */
 	let {
@@ -9,14 +10,16 @@
 		size = 'md',
 		disabled = false,
 		label,
-		onstep
-	}: { value: string | number; unit?: string; size?: 'md' | 'sm' | 'xs' | 'bare' | 'pair'; disabled?: boolean; label?: string; onstep: (dir: 1 | -1) => void } = $props();
+		onstep,
+		onclear
+	}: { value: string | number; unit?: string; size?: 'md' | 'sm' | 'xs' | 'bare' | 'pair'; disabled?: boolean; label?: string; onstep: (dir: 1 | -1) => void; onclear?: () => void } = $props();
 </script>
 
 <span class="stepper {size}" class:disabled>
 	<button type="button" {disabled} onclick={() => onstep(-1)} aria-label="Less{label ? ` ${label}` : ''}">−</button>
 	{#if size !== 'pair'}<b>{value}{unit}</b>{/if}
 	<button type="button" {disabled} onclick={() => onstep(1)} aria-label="More{label ? ` ${label}` : ''}">+</button>
+	{#if onclear}<button type="button" class="clear" {disabled} onclick={onclear} aria-label="No{label ? ` ${label}` : ' value'}">×</button>{/if}
 </span>
 
 <style>
@@ -27,6 +30,7 @@
 		font-family: var(--font-mono); font-size: 18px; font-weight: 700; color: var(--ink);
 		cursor: pointer; touch-action: manipulation;
 	}
+	.clear { color: var(--stone); }
 	button:disabled { cursor: default; }
 	button:hover:not(:disabled) { background: var(--volt-light); }
 	b { font-family: var(--font-mono); font-size: 18px; min-width: 32px; text-align: center; color: var(--ink); font-variant-numeric: tabular-nums; }

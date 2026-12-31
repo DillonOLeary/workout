@@ -1878,7 +1878,8 @@
 			"at": "2026-09-20T07:30:00.000Z",
 			"measure": {
 				"of": "duration",
-				"minutes": 40
+				"minutes": 40,
+				"miles": 4.25
 			}
 		}
 	},

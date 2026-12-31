@@ -750,7 +750,8 @@
 				{
 					"item": "Easy run",
 					"index": 1,
-					"minutes": 40
+					"minutes": 40,
+					"miles": 4.25
 				}
 			],
 			"prep": 0,

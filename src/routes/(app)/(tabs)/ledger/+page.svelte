@@ -3,10 +3,10 @@
 	import { Caption, Card, Cell, Note, Row, Stepper, Title } from '$lib/ui';
 	import { deviceZone } from '$lib/zone';
 	import { dayOf } from '$lib/domain/day';
-	import { cellLegend, dayMarks, disciplineLabel, fmtDate, levelName, monthLine, paceLine, setValue, setsLine, weekChangeLine, whenLabel } from '$lib/domain/labels';
-	import { countOf, loadOf, type Measure } from '$lib/domain/measure';
+	import { cellLegend, dayMarks, disciplineLabel, fmtDate, levelName, milesLabel, monthLine, paceLine, runValue, setValue, setsLine, weekChangeLine, whenLabel } from '$lib/domain/labels';
+	import { countOf, loadOf, runMeasure, type Measure } from '$lib/domain/measure';
 	import { DISCIPLINES, classKeys, disciplinesOf, levelsOf, routineTitle, type Discipline, type Exercise } from '$lib/domain/plan';
-	import { bumpCount, bumpLoad } from '$lib/domain/progression';
+	import { bumpCount, bumpLoad, bumpMiles } from '$lib/domain/progression';
 	import { GRID_WEEKS, monthGrid, projectSessions, sessionSummaryOf, weekChanges, type DayCell, type SessionView, type WeekChange } from '$lib/domain/projections';
 	import { weekTally } from '$lib/domain/week';
 	import type { PageProps } from './$types';
@@ -75,7 +75,7 @@
 	const changeText = (c: WeekChange) => weekChangeLine({ programme: c.programme, blocks: c.blocks, goals: c.goals }, planName);
 
 	// fixing the latest session: every set of every line as −/+ in place; one CorrectEntry per changed set when Done
-	type EditSet = { item: string; index: number; ex?: Exercise; of: Measure['of']; weight: number; count: number; target?: number; was: Measure };
+	type EditSet = { item: string; index: number; ex?: Exercise; of: Measure['of']; weight: number; count: number; target?: number; miles?: number; was: Measure };
 	let fixing = $state<string | null>(null);
 	let edit = $state<EditSet[]>([]);
 	function startFix(s: SessionView) {
@@ -84,7 +84,7 @@
 				item: row.item, index: row.indices[i], ex: exByName(row.item), of: m.of, weight: loadOf(m), count: countOf(m),
 				...(m.of === 'hold' && m.target !== undefined ? { target: m.target } : {}), was: m
 			}))),
-			...s.durations.map((d): EditSet => ({ item: d.item, index: d.index, of: 'duration', weight: 0, count: d.minutes, was: { of: 'duration', minutes: d.minutes } }))
+			...s.durations.map((d): EditSet => ({ item: d.item, index: d.index, of: 'duration', weight: 0, count: d.minutes, miles: d.miles, was: runMeasure(d.minutes, d.miles) }))
 		];
 		fixing = s.id;
 	}
@@ -100,7 +100,7 @@
 			case 'load': return { of: 'load', load: e.weight, reps: e.count };
 			case 'reps': return { of: 'reps', reps: e.count };
 			case 'hold': return { of: 'hold', seconds: e.count, ...(e.target !== undefined ? { target: e.target } : {}) };
-			case 'duration': return { of: 'duration', minutes: e.count };
+			case 'duration': return runMeasure(e.count, e.miles);
 			case 'step': return { of: 'step' };
 		}
 	};
@@ -164,6 +164,13 @@
 											<Stepper value="" size="pair" label={e.of === 'hold' ? 'seconds' : e.of === 'duration' ? 'minutes' : 'reps'} onstep={(d) => bumpReps(edit[k], d)} />
 										</span>
 									</div>
+									{#if e.of === 'duration' && s.discipline === 'run'}
+										<div class="setline">
+											<span class="slbl">Miles</span>
+											<span class="sval">{e.miles === undefined ? '—' : milesLabel(e.miles)}</span>
+											<span class="sctl"><Stepper value="" size="pair" label="distance" onstep={(d) => (edit[k].miles = bumpMiles(e.miles, e.count, d))} onclear={e.miles === undefined ? undefined : () => (edit[k].miles = undefined)} /></span>
+										</div>
+									{/if}
 								{/each}
 							</form>
 						{:else}
@@ -171,7 +178,7 @@
 								<div class="line"><span class="lname">{row.item}</span><span class="lval">{setsLine(row.sets, exByName(row.item))}</span></div>
 							{/each}
 							{#each s.durations as d (d.index)}
-								<div class="line"><span class="lname">{d.item}</span><span class="lval">{d.minutes} min</span></div>
+								<div class="line"><span class="lname">{d.item}</span><span class="lval">{runValue(d.minutes, d.miles)}</span></div>
 							{/each}
 							{#if s.prep}<Note size="sm" tone="stone">+ {s.prep} prep {s.prep === 1 ? 'step' : 'steps'}</Note>{/if}
 						{/if}

@@ -109,7 +109,7 @@ entry measures exactly one of:
 | `load` | a weighted set: load × reps | a `load` exercise |
 | `reps` | a bodyweight count | a `reps` exercise (dead bug, sun salutation) |
 | `hold` | seconds held, and the bell aimed for (`target`) | a `hold` exercise |
-| `duration` | minutes | the run — a routine whose one exercise is `kind: 'run'` |
+| `duration` | minutes, and for a run how far (`miles`) when it was said | the run — a routine whose one exercise is `kind: 'run'` — and a class, by its length |
 | `step` | it happened | a warm-up line, a cooldown stretch, a walk |
 
 The three questions every screen asks — `isSet`, `countOf`, `loadOf` — are
@@ -120,6 +120,14 @@ validate"); `validateMeasure` is the decider's bounds, kept next to the type
 they govern; `measureFor(exercise, …)` is the one place "which variant does
 this exercise write" is decided. Note there is no "load of 0 means
 bodyweight": a convention is exactly what a union exists to remove.
+
+A run's `miles` is a field on `duration` and not a sixth variant, because a run
+with a distance is still the same fact: everything that counts minutes goes on
+counting them. It is optional, so the runs logged before it need no case in the
+upcaster: no distance means nobody said. Nothing fills it in, and no rule reads it.
+That only a run has one is the decider's to say (`checkMeasure`), since the measure
+alone cannot tell a run from a class. The Log-after sheet, the floor (fix the run
+once it is stopped), the Ledger and the MCP tools each only ask for it and show it.
 
 [events.ts](src/lib/domain/events.ts) then names the nine facts:
 
@@ -917,7 +925,8 @@ had to think about:
   refused. A past workout's id is a hash of the routine and when it began (and how
   many sessions were removed before it, so one taken out can go back in).
 - **Nothing is filled in.** A lift without a weight, or seconds on a set of reps,
-  is refused with a sentence the model can act on; `as_planned` is the only way to
+  is refused with a sentence the model can act on, and a run's miles go in only when
+  they were said; `as_planned` is the only way to
   log sets nobody spelled out, and it has to be said.
 - **A `GoalSet` replaces the last one**, so `change_settings` carries over what
   was not mentioned, and sends everything in one append: all of it or none.

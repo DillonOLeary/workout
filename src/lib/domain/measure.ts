@@ -1,11 +1,11 @@
 import { ValidationError } from '@event-driven-io/emmett';
 
-/** What an entry measured — a closed set: load (weight and reps), reps (a bodyweight count), hold (seconds, the bell aimed for, any load carried), duration (minutes), step (it happened). */
+/** What an entry measured — a closed set: load (weight and reps), reps (a bodyweight count), hold (seconds, the bell aimed for, any load carried), duration (minutes, and for a run the miles when known), step (it happened). */
 export type Measure =
 	| { of: 'load'; load: number; reps: number }
 	| { of: 'reps'; reps: number }
 	| { of: 'hold'; seconds: number; target?: number; load?: number }
-	| { of: 'duration'; minutes: number }
+	| { of: 'duration'; minutes: number; miles?: number }
 	| { of: 'step' };
 
 /** A set — the entries the progression rule, the receipt and "N sets logged" count. */
@@ -50,6 +50,12 @@ export function loadOf(m: Measure): number {
 	}
 }
 
+/** The miles covered, where a run said them. */
+export const milesOf = (m: Measure): number | undefined => (m.of === 'duration' ? m.miles : undefined);
+
+/** A run as it is logged: its minutes, and how far when that is known. */
+export const runMeasure = (minutes: number, miles?: number): Measure => ({ of: 'duration', minutes, ...(miles !== undefined ? { miles } : {}) });
+
 /** True when every set carried the same load — the ledger collapses these to one number. */
 export function uniformLoad(sets: Measure[]): boolean {
 	return sets.every((m) => loadOf(m) === loadOf(sets[0]));
@@ -68,9 +74,12 @@ export function measureFor(
 		case 'hold':
 			return { of: 'hold', seconds: v.count, ...(v.target !== undefined ? { target: v.target } : {}) };
 		case 'run':
-			return { of: 'duration', minutes: v.count };
+			return runMeasure(v.count);
 	}
 }
+
+/** The longest run there is room for: the ten hours a duration allows, at ten miles an hour. */
+export const MAX_MILES = 100;
 
 const isInt = (n: unknown): n is number => Number.isInteger(n);
 
@@ -97,6 +106,8 @@ export function validateMeasure(m: Measure): void {
 		case 'duration':
 			if (!Number.isFinite(m.minutes) || m.minutes < 1 || m.minutes > 600)
 				throw new ValidationError('Minutes must be between 1 and 600.');
+			if (m.miles !== undefined && (!Number.isFinite(m.miles) || m.miles < 0.01 || m.miles > MAX_MILES))
+				throw new ValidationError(`A distance is above 0 and up to ${MAX_MILES} miles.`);
 			return;
 		case 'step':
 			return;
@@ -106,9 +117,9 @@ export function validateMeasure(m: Measure): void {
 	}
 }
 
-/** Minutes land whole; everything else is already discrete. */
+/** Minutes land whole and miles to the hundredth; everything else is already discrete. */
 export const normaliseMeasure = (m: Measure): Measure =>
-	m.of === 'duration' ? { of: 'duration', minutes: Math.round(m.minutes) } : m;
+	m.of === 'duration' ? runMeasure(Math.round(m.minutes), m.miles === undefined ? undefined : Math.round(m.miles * 100) / 100) : m;
 
 /** A measure from the outside (a form field, a JSON body), rebuilt from the fields each variant owns — shape only; the bounds are validateMeasure's. */
 export function parseMeasure(raw: unknown): Measure | null {
@@ -138,7 +149,7 @@ export function parseMeasure(raw: unknown): Measure | null {
 				...(o.load !== undefined ? { load: o.load as number } : {})
 			};
 		case 'duration':
-			return num('minutes') ? { of: 'duration', minutes: o.minutes as number } : null;
+			return num('minutes') && opt('miles') ? runMeasure(o.minutes as number, o.miles as number | undefined) : null;
 		case 'step':
 			return { of: 'step' };
 		default:

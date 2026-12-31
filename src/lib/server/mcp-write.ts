@@ -4,7 +4,7 @@ import { instantOf } from '$lib/domain/day';
 import { currentState, latestSessionOf } from '$lib/domain/decider';
 import type { LedgerEvent } from '$lib/domain/events';
 import { practiceLabel, setsLine } from '$lib/domain/labels';
-import { countOf, loadOf, measureFor, type Measure } from '$lib/domain/measure';
+import { countOf, loadOf, measureFor, milesOf, normaliseMeasure, runMeasure, type Measure } from '$lib/domain/measure';
 import { PRACTICES, cooldownFor, isStretchLine, planExercises, warmupFor, type Exercise, type Goal, type Plan } from '$lib/domain/plan';
 import { BLOCKS, DEFAULT_PROGRAMMES } from '$lib/domain/plans';
 import { currentPlan, goals, planFor, projectSessions, sessionEntries } from '$lib/domain/projections';
@@ -18,7 +18,7 @@ import { backdated, stampDiscipline, stampRounds } from './stamp';
 const SETS = {
 	type: 'array',
 	minItems: 1,
-	description: 'The sets, each with its number. Give what the exercise counts: weight (lb) and reps, reps alone, seconds held, or minutes.',
+	description: 'The sets, each with its number. Give what the exercise counts: weight (lb) and reps, reps alone, seconds held, or minutes (and miles, for a run whose distance is known).',
 	items: {
 		type: 'object',
 		properties: {
@@ -26,7 +26,8 @@ const SETS = {
 			weight: { type: 'number', description: 'Pounds; for dumbbells, per hand.' },
 			reps: { type: 'integer' },
 			seconds: { type: 'integer' },
-			minutes: { type: 'number' }
+			minutes: { type: 'number' },
+			miles: { type: 'number', description: 'A run’s distance, only when the person said it.' }
 		},
 		required: ['set']
 	}
@@ -34,8 +35,8 @@ const SETS = {
 const EXERCISE = { type: 'string', description: 'The exercise’s name as workout_details gives it, e.g. "Goblet Squat".' };
 const ROUTINE = { type: 'string', description: 'The routine’s title as plan_settings lists it.' };
 
-type SetArg = { set: number; weight?: number; reps?: number; seconds?: number; minutes?: number };
-const FIELDS = ['weight', 'reps', 'seconds', 'minutes'] as const;
+type SetArg = { set: number; weight?: number; reps?: number; seconds?: number; minutes?: number; miles?: number };
+const FIELDS = ['weight', 'reps', 'seconds', 'minutes', 'miles'] as const;
 const same = (a: string, b: unknown) => typeof b === 'string' && a.toLowerCase() === b.trim().toLowerCase();
 
 function setArgs(raw: unknown): SetArg[] {
@@ -56,19 +57,20 @@ function setArgs(raw: unknown): SetArg[] {
 	return out;
 }
 
-/** What each kind of exercise is counted in: exactly these fields, so nothing the person said is dropped on the way in. */
-const COUNTS: Record<Exercise['kind'], { fields: (typeof FIELDS)[number][]; says: string }> = {
+/** What each kind of exercise is counted in: exactly these fields, and those it `may` have, so nothing the person said is dropped on the way in. */
+const COUNTS: Record<Exercise['kind'], { fields: (typeof FIELDS)[number][]; may?: (typeof FIELDS)[number]; says: string }> = {
 	load: { fields: ['weight', 'reps'], says: 'weight and reps' },
 	reps: { fields: ['reps'], says: 'reps alone' },
 	hold: { fields: ['seconds'], says: 'seconds' },
-	run: { fields: ['minutes'], says: 'minutes' }
+	run: { fields: ['minutes'], may: 'miles', says: 'minutes, and miles if known' }
 };
 /** A set as its exercise measures it; a hold keeps the seconds it was meant to reach, which is how the rule knows the bell rang. */
 function measureOf(ex: Exercise, s: SetArg, planned: Measure[]): Measure {
-	const { fields, says } = COUNTS[ex.kind];
-	if (FIELDS.some((f) => (s[f] !== undefined) !== fields.includes(f))) throw new Refusal(`${ex.name} is counted in ${says}.`);
+	const { fields, may, says } = COUNTS[ex.kind];
+	if (FIELDS.some((f) => f !== may && (s[f] !== undefined) !== fields.includes(f))) throw new Refusal(`${ex.name} is counted in ${says}.`);
+	if (ex.kind === 'run') return normaliseMeasure(runMeasure(s.minutes!, s.miles));
 	const aim = planned[Math.min(s.set, planned.length) - 1];
-	return measureFor(ex, { load: s.weight ?? 0, count: (s.reps ?? s.seconds ?? s.minutes)!, ...(aim ? { target: countOf(aim) } : {}) });
+	return measureFor(ex, { load: s.weight ?? 0, count: (s.reps ?? s.seconds)!, ...(aim ? { target: countOf(aim) } : {}) });
 }
 
 /** Everything that can be logged in a routine: its own exercises, its stretches, then any other the plan has. */
@@ -131,7 +133,7 @@ export const WRITE_TOOLS: WriteTool[] = [
 			for (const s of setArgs(args.sets)) {
 				const measure = measureOf(ex, s, planned);
 				const was = there.find((e) => e.index === s.set)?.measure;
-				if (was && (loadOf(was) !== loadOf(measure) || countOf(was) !== countOf(measure)))
+				if (was && (loadOf(was) !== loadOf(measure) || countOf(was) !== countOf(measure) || milesOf(was) !== milesOf(measure)))
 					throw new Refusal(`Set ${s.set} of ${ex.name} is already logged as ${setsLine([was], ex)}. Use correct_sets to change it.`);
 				if (!was) commands.push({ type: 'LogEntry', data: { session, item: ex.name, index: s.set, at: iso(now), measure } });
 			}
@@ -151,7 +153,7 @@ export const WRITE_TOOLS: WriteTool[] = [
 	{
 		name: 'log_past_workout',
 		description:
-			'Log a whole workout that is already over, from the last 14 days. A run or a class needs only its minutes. Anything else needs `exercises`, or `as_planned: true` when the person says they did it exactly as the plan had it.',
+			'Log a whole workout that is already over, from the last 14 days. A run or a class needs only its minutes; a run can say its miles too. Anything else needs `exercises`, or `as_planned: true` when the person says they did it exactly as the plan had it.',
 		inputSchema: {
 			type: 'object',
 			properties: {
@@ -159,6 +161,7 @@ export const WRITE_TOOLS: WriteTool[] = [
 				day: { type: 'string', description: 'The day it was, YYYY-MM-DD.' },
 				time: { type: 'string', description: 'When it began, 24-hour HH:MM, on the person’s own clock.' },
 				minutes: { type: 'integer', minimum: 1, maximum: 600, description: 'How long it took.' },
+				miles: { type: 'number', description: 'How far a run went, only when the person said it.' },
 				exercises: { type: 'array', items: { type: 'object', properties: { exercise: EXERCISE, sets: SETS }, required: ['exercise', 'sets'] } },
 				as_planned: { type: 'boolean' }
 			},
@@ -170,8 +173,10 @@ export const WRITE_TOOLS: WriteTool[] = [
 			const day = dayArg(args.day, 'day');
 			const clock = typeof args.time === 'string' ? /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(args.time) : null;
 			const minutes = args.minutes;
+			const miles = args.miles ?? undefined;
 			if (day === null || !clock) throw new Refusal('When did it begin? Give the day as 2026-12-31 and the time as 18:30.');
 			if (typeof minutes !== 'number' || !Number.isInteger(minutes) || minutes < 1 || minutes > 600) throw new Refusal('How long did it take? Give whole minutes, 1 to 600.');
+			if (miles !== undefined && typeof miles !== 'number') throw new Refusal('"miles" must be a number.');
 			const began = instantOf(day, Number(clock[1]) * 60 + Number(clock[2]), tz);
 			const startAt = backdated(iso(began), now);
 			const at = backdated(iso(began + minutes * 60_000), now);
@@ -183,8 +188,11 @@ export const WRITE_TOOLS: WriteTool[] = [
 			const entries: AfterEntry[] = [];
 			const add = (ex: Exercise, sets: Measure[], numbers?: number[]) => sets.forEach((measure, k) => entries.push({ item: ex.name, index: numbers?.[k] ?? k + 1, measure }));
 			if (byLength) {
-				if (Array.isArray(args.exercises) && args.exercises.length) throw new Refusal(`${plan.routineInfo[routine].title} is logged by its minutes alone.`);
-				entries.push({ item: byLength, index: 1, measure: { of: 'duration', minutes } });
+				if (Array.isArray(args.exercises) && args.exercises.length) throw new Refusal(`${plan.routineInfo[routine].title} is logged by its length, not by exercises.`);
+				entries.push({ item: byLength, index: 1, measure: runMeasure(minutes, miles) });
+			} else if (miles !== undefined) {
+				// no entry of a lift could carry it, so it is refused rather than dropped
+				throw new Refusal('Only a run has a distance.');
 			} else if (Array.isArray(args.exercises) && args.exercises.length) {
 				for (const x of args.exercises as { exercise?: unknown; sets?: unknown }[]) {
 					const ex = exerciseArg(plan, routine, x?.exercise);
@@ -310,8 +318,8 @@ function corrected(name: string, was: Measure, s: SetArg): Measure {
 			only('seconds');
 			return { ...was, seconds: s.seconds! };
 		case 'duration':
-			only('minutes');
-			return { of: 'duration', minutes: s.minutes! };
+			only('minutes', 'miles');
+			return runMeasure(s.minutes ?? was.minutes, s.miles ?? was.miles);
 		case 'step':
 			throw new Refusal(`${name} has nothing to correct.`);
 	}

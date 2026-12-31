@@ -10,11 +10,11 @@
 	import { loadSkips, saveSkips } from '$lib/floor/skips';
 	import { watchOnline } from '$lib/net';
 	import { COOLDOWN_ITEM, WARMUP_ITEM } from '$lib/domain/events';
-	import { disciplineLabel, durationLabel, firstSentence, gearLine, itemDose, levelNote, loadHint, loadShort, plannedValue, receiptLine, restOfNote, sessionNoun, setValue, setsLine } from '$lib/domain/labels';
-	import { countOf, isSet, loadOf, measureFor, type Measure } from '$lib/domain/measure';
+	import { disciplineLabel, durationLabel, firstSentence, gearLine, itemDose, levelNote, loadHint, loadShort, plannedValue, receiptLine, restOfNote, runValue, sessionNoun, setValue, setsLine } from '$lib/domain/labels';
+	import { countOf, isSet, loadOf, measureFor, milesOf, runMeasure, type Measure } from '$lib/domain/measure';
 	import { cueFor, isFlow, levelsOf, progresses, routineTitle, type Exercise } from '$lib/domain/plan';
 	import { historyFor, lastEntryFor, sessionEntries } from '$lib/domain/projections';
-	import { anySetEarned, bumpCount, bumpLoad, nextSet, roundsDone, suggest, type Suggestion } from '$lib/domain/progression';
+	import { anySetEarned, bumpCount, bumpLoad, bumpMiles, nextSet, roundsDone, suggest, type Suggestion } from '$lib/domain/progression';
 	import { loggedOutside, onSecondSide, restUntil, roundsOf, routineExercises, runStart, sessionProgress, sessionSections, sessionSteps, setWord, skipSpan, stepName, type Section, type Step } from '$lib/domain/steps';
 	import type { PageProps } from './$types';
 
@@ -75,6 +75,8 @@
 	let stepI = $state(initialStep);
 	let weight = $state(0);
 	let reps = $state(0);
+	// how far the run being fixed went, when it is known
+	let miles = $state<number | undefined>();
 	let editing = $state<string | null>(null);
 	let more = $state(false);
 	// a look somewhere other than the next open step — the map, ‹ / ›, the arrow keys; the order waits where you left it
@@ -89,6 +91,7 @@
 	let stepSkipped = $derived(!!st && !stepDone && skipped.has(st.key));
 	const entryFor = (s: Step) => entries.find((e) => e.item === s.item && e.index === s.index);
 	let editStep = $derived(editing ? steps.find((s) => s.key === editing) : undefined);
+	let fixingRun = $derived(editStep?.kind === 'run');
 	let dialEx = $derived(editStep?.kind === 'set' ? editStep.ex : ex);
 	let last = $derived(ex ? lastEntryFor(data.events, ex.name, session.id) : null);
 
@@ -137,7 +140,7 @@
 			live = 'Rest over';
 		} else counting = null;
 	});
-	let ticking = $derived(resting || clock.active || st?.kind === 'run');
+	let ticking = $derived(resting || clock.active || (st?.kind === 'run' && !stepDone));
 	$effect(() => {
 		if (!ticking) return;
 		// the rest bar and a hold move by the fifth of a second; the run's clock shows whole seconds
@@ -173,11 +176,12 @@
 	function fix(key: string) {
 		const s = steps.find((x) => x.key === key);
 		const e = s && entryFor(s);
-		if (!s || !e || s.kind !== 'set') return;
+		if (!s || !e || (s.kind !== 'set' && s.kind !== 'run')) return;
 		editing = key;
 		clock.cancel();
 		weight = loadOf(e.measure);
 		reps = countOf(e.measure);
+		miles = milesOf(e.measure);
 	}
 	function cancelFix() {
 		editing = null;
@@ -186,9 +190,9 @@
 	function saveFix() {
 		const s = editStep;
 		const e = s && entryFor(s);
-		if (s?.kind === 'set' && e) {
+		if (e && (s?.kind === 'set' || s?.kind === 'run')) {
 			const target = e.measure.of === 'hold' ? e.measure.target : undefined;
-			const m = measureFor(s.ex, { load: weight, count: reps, ...(target !== undefined ? { target } : {}) });
+			const m = s.kind === 'run' ? runMeasure(reps, miles) : measureFor(s.ex, { load: weight, count: reps, ...(target !== undefined ? { target } : {}) });
 			if (JSON.stringify(m) !== JSON.stringify(e.measure)) push('correct', s, m);
 		}
 		cancelFix();
@@ -302,11 +306,13 @@
 		}
 		if (st.kind === 'prep') return enqueue({ of: 'step' });
 		if (st.kind === 'timed') return startOrDone({ kind: 'timed', target: st.seconds });
-		if (st.kind === 'run') return enqueue({ of: 'duration', minutes: Math.max(1, Math.round(runElapsed / 60000)) });
+		if (st.kind === 'run') return enqueue(runMeasure(Math.max(1, Math.round(runElapsed / 60000))));
 		if (st.ex.kind === 'hold') return startOrDone({ kind: 'hold', target: reps, ex: st.ex });
 		if (debounced()) enqueue(measureFor(st.ex, { load: weight, count: reps }));
 	}
 	const bumpReps = (dir: 1 | -1) => {
+		// the clock had the run to the minute, so a fix moves by one
+		if (fixingRun) return void (reps = Math.max(1, Math.min(600, reps + dir)));
 		if (!dialEx || clock.active) return;
 		reps = editing && dialEx.kind === 'hold' ? Math.max(1, Math.min(dialEx.hi, reps + dir * (dialEx.progress.of === 'time' ? dialEx.progress.inc : 5))) : bumpCount(dialEx, reps, dir);
 	};
@@ -385,9 +391,10 @@
 			const passed = !e && skipped.has(s.key);
 			const skip: SetRowPill | undefined = cur && !e && !passed && !clock.active && s.kind !== 'run' ? 'skip' : undefined;
 			if (s.kind !== 'set') {
-				const text = s.kind === 'run' ? (e?.measure.of === 'duration' ? `${e.measure.minutes} min` : `${s.minutes} min`) : s.text;
+				const text = s.kind === 'run' ? (e?.measure.of === 'duration' ? runValue(e.measure.minutes, e.measure.miles) : `${s.minutes} min`) : s.text;
+				if (editing === s.key) return { key: s.key, label, text: runValue(reps, miles), state: 'fixing', right: 'editing' };
 				if (passed) return { key: s.key, label, text, prose: true, state: 'skipped', right: 'skipped', pill: 'undo' };
-				return { key: s.key, label, text, prose: s.kind !== 'run', state: failed ? 'failed' : saving ? 'saving' : e ? 'done' : cur ? 'now' : 'todo', right: failed ? undefined : saving ? pending : e ? '✓' : cur && clock.active ? `${clock.remaining}s` : undefined, pill: skip };
+				return { key: s.key, label, text, prose: s.kind !== 'run', state: failed ? 'failed' : saving ? 'saving' : e ? 'done' : cur ? 'now' : 'todo', right: failed ? undefined : saving ? pending : e ? '✓' : cur && clock.active ? `${clock.remaining}s` : undefined, pill: s.kind === 'run' && e && !failed && !saving ? 'fix' : skip };
 			}
 			if (editing === s.key) return { key: s.key, label, text: setValue(s.ex, weight, reps), state: 'fixing', right: 'editing' };
 			if (e) return { key: s.key, label, text: setValue(s.ex, loadOf(e.measure), countOf(e.measure)), state: failed ? 'failed' : saving ? 'saving' : 'done', right: failed ? undefined : saving ? pending : fixedNote, pill: !failed && !saving ? 'fix' : undefined };
@@ -407,11 +414,12 @@
 			return { value: r.target >= 60 ? mmss(left * 1000) : String(left), note: `${r.kind === 'hold' ? (st.kind === 'set' && st.ex.moves ? 'Keep moving' : 'Hold') : st.kind === 'timed' ? st.name : 'Go'} · of ${durationLabel(r.target)}`, frac: left / r.target };
 		}
 		if (resting) return { value: String(restLeft), note: `Rest · of ${restTotal}s`, frac: restTotal ? restLeft / restTotal : 0 };
-		if (st.kind === 'run') return { value: mmss(runElapsed), note: `Run · of ${st.minutes} min`, frac: Math.max(0, 1 - runElapsed / (st.minutes * 60000)) };
+		if (st.kind === 'run' && !stepDone) return { value: mmss(runElapsed), note: `Run · of ${st.minutes} min`, frac: Math.max(0, 1 - runElapsed / (st.minutes * 60000)) };
 		return null;
 	});
-	let readyLine = $derived(flow && !stepSkipped && !peeking ? 'One clock: each pose moves on by itself. Pause any time.' : stepSkipped ? 'Skipped — nothing goes in the ledger for it.' : peeking && !stepDone ? 'Log it here, or head back — the order waits.' : progress.sets === 0 && progress.current === stepI ? 'Set up, then log the first set.' : 'Ready when you are.');
+	let readyLine = $derived(st?.kind === 'run' && stepDone ? (milesOf(entryFor(st)?.measure ?? { of: 'step' }) === undefined ? 'Know how far it was? Tap fix to add it.' : 'Run logged.') : flow && !stepSkipped && !peeking ? 'One clock: each pose moves on by itself. Pause any time.' : stepSkipped ? 'Skipped — nothing goes in the ledger for it.' : peeking && !stepDone ? 'Log it here, or head back — the order waits.' : progress.sets === 0 && progress.current === stepI ? 'Set up, then log the first set.' : 'Ready when you are.');
 	let primaryLabel = $derived.by(() => {
+		if (fixingRun) return 'Save the run';
 		if (editing) return `Save ${editStep?.kind === 'set' && editStep.ex.kind === 'hold' ? 'hold' : 'set'} ${editStep?.index ?? ''}`;
 		if (!st) return `Finish ${noun}`;
 		if (stepDone || stepSkipped) return !nowStep ? `Finish ${noun}` : nowStep.section === st.section ? 'Next' : `Next: ${nowStep.section}`;
@@ -432,6 +440,7 @@
 	const receiptSets = (name: string): Measure[] => entries.filter((e) => e.item === name && isSet(e.measure)).sort((a, b) => a.index - b.index).map((e) => e.measure);
 	const passedOver = (name: string) => steps.some((s) => s.section === name && skipped.has(s.key));
 	let runMinutes = $derived(entries.reduce((n, e) => n + (e.measure.of === 'duration' ? e.measure.minutes : 0), 0));
+	let runMiles = $derived(entries.map((e) => milesOf(e.measure)).find((m) => m !== undefined));
 	let sessionMinutes = $derived(Math.max(1, Math.round(((entries.reduce((m, e) => Math.max(m, Date.parse(e.at)), 0) || now) - Date.parse(session.at)) / 60000)));
 	let doneNote = $derived.by(() => {
 		const up = exercises.filter((e) => e.kind === 'load' && anySetEarned(receiptSets(e.name), e)).map((e) => e.name);
@@ -522,7 +531,15 @@
 			<span class="sr" aria-live="polite">{live}</span>
 
 			<div class="bottom">
-				{#if showTiles && dialEx}
+				{#if fixingRun}
+					<div class="tiles">
+						<div class="tile"><Caption>Minutes</Caption><Stepper value={reps} size="bare" label="minutes" onstep={bumpReps} /></div>
+						<div class="tile">
+							<Caption>Miles · optional</Caption>
+							<Stepper value={miles ?? '—'} size="bare" label="distance" onstep={(d) => (miles = bumpMiles(miles, reps, d))} />
+						</div>
+					</div>
+				{:else if showTiles && dialEx}
 					<div class="tiles">
 						<div class="tile">
 							<Caption>{tileHold ? (editing ? 'Held' : 'Seconds') : dialEx.side === 'reps' ? 'Reps · per side' : 'Reps'}</Caption>
@@ -545,7 +562,7 @@
 				</div>
 				<Card pad={false}>
 					<div class="receipt">
-						{#if runMinutes}<div class="rrow"><span class="rname">{title}</span><span class="rval">{runMinutes} min</span></div>{/if}
+						{#if runMinutes}<div class="rrow"><span class="rname">{title}</span><span class="rval">{runValue(runMinutes, runMiles)}</span></div>{/if}
 						{#each exercises as e (e.name)}
 							{@const done = receiptSets(e.name)}
 							<div class="rrow"><span class="rname">{e.name}</span><span class="rval">{done.length ? setsLine(done, e) : passedOver(e.name) ? 'skipped' : '—'}</span></div>

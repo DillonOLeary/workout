@@ -52,7 +52,7 @@
 	</section>
 
 	<section><Caption>Stepper</Caption><div class="rowx"><Stepper value={n} onstep={(d) => (n += d)} label="sessions" /><Stepper value={90} unit="s" size="sm" onstep={() => {}} /><Stepper value={n} size="pair" onstep={(d) => (n += d)} /><Stepper value={n} disabled onstep={() => {}} /></div>
-		<div class="rowx"><Stepper value="× {n}" size="xs" onstep={(d) => (n += d)} label="reps" /><Stepper value="35 lb" size="xs" onstep={() => {}} label="load" /></div>
+		<div class="rowx"><Stepper value="× {n}" size="xs" onstep={(d) => (n += d)} label="reps" /><Stepper value="35 lb" size="xs" onstep={() => {}} label="load" /><Stepper value="3.1 mi" size="sm" onstep={() => {}} onclear={() => {}} label="distance" /></div>
 		<div class="tiles"><div class="tile"><Caption>Reps</Caption><Stepper value={n} size="bare" onstep={(d) => (n += d)} /></div><div class="tile dim"><Caption>Load · lb</Caption><Stepper value={45} size="bare" onstep={() => {}} /></div></div>
 	</section>
 

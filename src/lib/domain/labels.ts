@@ -145,11 +145,16 @@ export function monthLine(iso: string, sessions: number, counts: { discipline: D
 	return [`${month}${year}`, `${sessions} ${sessions === 1 ? 'session' : 'sessions'}`, ...by].join(' · ');
 }
 
-/** "20 sets · 48 min" · "9 holds · 11 min" · "32 min" · "nothing logged" */
-export function sessionSummary(p: { sets: number; holds?: boolean; minutes: number }): string {
+/** "3.1 mi" */
+export const milesLabel = (miles: number): string => `${Math.round(miles * 100) / 100} mi`;
+/** "32 min" · "32 min · 3.1 mi" */
+export const runValue = (minutes: number, miles?: number): string => (miles === undefined ? `${minutes} min` : `${minutes} min · ${milesLabel(miles)}`);
+
+/** "20 sets · 48 min" · "9 holds · 11 min" · "32 min · 3.1 mi" · "nothing logged" */
+export function sessionSummary(p: { sets: number; holds?: boolean; minutes: number; miles?: number }): string {
 	const parts: string[] = [];
 	if (p.sets) parts.push(`${p.sets} ${p.holds ? (p.sets === 1 ? 'hold' : 'holds') : p.sets === 1 ? 'set' : 'sets'}`);
-	if (p.minutes) parts.push(`${p.minutes} min`);
+	if (p.minutes) parts.push(runValue(p.minutes, p.miles));
 	return parts.join(' · ') || 'nothing logged';
 }
 
@@ -251,10 +256,10 @@ export function plannedValue(ex: Exercise, weight: number): string {
 	}
 }
 
-/** "35 lb · 12 · 12 · 11" · "45×5 · 35×12" · "8 L · 8 R" · "20s · 20s" — works without the exercise */
+/** "35 lb · 12 · 12 · 11" · "45×5 · 35×12" · "8 L · 8 R" · "20s · 20s" · "32 min · 3.1 mi" — works without the exercise */
 export function setsLine(sets: Measure[], ex?: Exercise): string {
 	const hold = ex?.kind === 'hold' || sets.some((m) => m.of === 'hold');
-	const n = (m: Measure) => (hold || m.of === 'hold' ? `${countOf(m)}s` : String(countOf(m)));
+	const n = (m: Measure) => (m.of === 'duration' ? runValue(m.minutes, m.miles) : hold || m.of === 'hold' ? `${countOf(m)}s` : String(countOf(m)));
 	if (ex?.side === 'sets') return sets.map((m, i) => `${n(m)} ${i % 2 === 0 ? 'L' : 'R'}`).join(' · ');
 	const loaded = ex ? ex.kind === 'load' : sets.some((m) => loadOf(m) > 0);
 	if (!loaded) return sets.map(n).join(' · ');

@@ -76,6 +76,7 @@ describe('rates — the running average in words', () => {
 		expect(sessionSummary({ sets: 1, minutes: 0 })).toBe('1 set');
 		expect(sessionSummary({ sets: 9, holds: true, minutes: 11 })).toBe('9 holds · 11 min');
 		expect(sessionSummary({ sets: 0, minutes: 32 })).toBe('32 min');
+		expect(sessionSummary({ sets: 0, minutes: 32, miles: 3.1 })).toBe('32 min · 3.1 mi');
 		expect(sessionSummary({ sets: 0, minutes: 0 })).toBe('nothing logged');
 	});
 	it('names the week’s changes and its head', () => {

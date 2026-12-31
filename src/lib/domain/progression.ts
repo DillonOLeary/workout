@@ -1,4 +1,4 @@
-import { countOf, isSet, loadOf, type Measure } from './measure';
+import { MAX_MILES, countOf, isSet, loadOf, type Measure } from './measure';
 import { MAX_REPS, progresses, type Counted, type Exercise, type Loaded } from './plan';
 import { nextRung, prevRung, snapToRack } from './racks';
 
@@ -39,6 +39,13 @@ export function bumpCount(ex: Exercise, count: number, dir: 1 | -1): number {
 	}
 	if (ex.kind === 'run') return Math.min(240, Math.max(5, count + dir * 5));
 	return Math.min(MAX_REPS, Math.max(1, count + dir));
+}
+
+/** The ± on a run's distance, a tenth of a mile a tap. From none, + begins at a ten-minute mile, so few taps are left; − past the last tenth is none again. */
+export function bumpMiles(miles: number | undefined, minutes: number, dir: 1 | -1): number | undefined {
+	if (miles === undefined) return dir > 0 ? Math.min(MAX_MILES, Math.max(0.1, Math.round(minutes) / 10)) : undefined;
+	const next = Math.round((miles + dir * 0.1) * 100) / 100;
+	return next < 0.1 ? undefined : Math.min(MAX_MILES, next);
 }
 
 /** A set that reached the top of the range. */

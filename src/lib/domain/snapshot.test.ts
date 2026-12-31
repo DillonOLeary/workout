@@ -107,7 +107,7 @@ function fullStream(): StoredEvent[] {
 	live(3, 'B', 'lift', [['KB Deadlift', 1, L(62, 12)], ['KB Deadlift', 2, L(62, 10)], ['KB Deadlift', 3, L(62, 5)], ['Shoulder Press', 1, L(35, 8)], ['Shoulder Press', 2, L(30, 12)], ['Shoulder Press', 3, L(30, 12)], ['Leg Curl', 1, L(60, 15)], ['Leg Curl', 2, L(60, 15)], ['Leg Curl', 3, L(60, 15)]]);
 	// strength split with the floor: four a week, one of them on the floor
 	row('GoalSet', { practice: 'lift', sessions: 4, floor: 1, at: at(2, 6) });
-	live(2, 'run', 'run', [['Easy run', 1, { of: 'duration', minutes: 40 }]], 'after');
+	live(2, 'run', 'run', [['Easy run', 1, { of: 'duration', minutes: 40, miles: 4.25 }]], 'after');
 	live(1, 'S', 'mobility', [['Calf stretch', 1, H(45)], ['Calf stretch', 2, H(45)]]);
 	// Pull, the practice that lived a day: its one stored switch reads as nothing
 	row('BlockToggled', { block: 'pull', on: true, at: at(1, 8) });

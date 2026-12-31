@@ -7,6 +7,7 @@ import {
 	anySetEarned,
 	bumpCount,
 	bumpLoad,
+	bumpMiles,
 	daysUntilReentry,
 	levelIndex,
 	nextRounds,
@@ -332,5 +333,16 @@ describe('a circuit’s level — earned by every round in full', () => {
 		expect(nextRounds(levels, 4, true)).toBe(5);
 		expect(levelIndex(levels, 2)).toBe(0);
 		expect(levelIndex(levels, 9)).toBe(2);
+	});
+});
+
+describe('bumpMiles — a distance is there or it is not', () => {
+	it('begins at a ten-minute mile, moves by a tenth, and goes back to none', () => {
+		expect(bumpMiles(undefined, 32, 1)).toBe(3.2);
+		expect(bumpMiles(undefined, 32, -1)).toBeUndefined();
+		expect(bumpMiles(3.2, 32, 1)).toBe(3.3);
+		expect(bumpMiles(3.11, 32, -1)).toBe(3.01);
+		expect(bumpMiles(0.1, 32, -1)).toBeUndefined();
+		expect(bumpMiles(100, 600, 1)).toBe(100);
 	});
 });

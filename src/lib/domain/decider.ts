@@ -1,8 +1,8 @@
 import { IllegalStateError, ValidationError } from '@event-driven-io/emmett';
 import type { LedgerCommand } from './commands';
 import { entryKey, workoutOf, type LedgerEvent, type StoredEvent } from './events';
-import { normaliseMeasure, validateMeasure, type Measure } from './measure';
-import { GOAL_MINUTES, GOAL_SESSIONS, PRACTICES, REST_SECONDS, allPracticesOn, goalOf, isDiscipline, isPractice, type Goal, type Goals, type PracticeId } from './plan';
+import { milesOf, normaliseMeasure, validateMeasure, type Measure } from './measure';
+import { GOAL_MINUTES, GOAL_SESSIONS, PRACTICES, REST_SECONDS, allPracticesOn, goalOf, isDiscipline, isPractice, type Discipline, type Goal, type Goals, type PracticeId } from './plan';
 import { upcast } from './upcast';
 
 /** What the rules need and nothing a screen does — rebuilt from events on every command, never stored. */
@@ -18,6 +18,8 @@ export type LedgerState = {
 	rest: number | null;
 	/** every session ever started, in start order; the last one not removed is the latest */
 	started: string[];
+	/** what each session was — only a run has a distance */
+	disciplines: Record<string, Discipline>;
 	/** already removed — removing twice is a no-op */
 	removedSessions: Record<string, true>;
 	/** every entry that landed, by session then identity, and what it measured */
@@ -32,6 +34,7 @@ export const initialState = (): LedgerState => ({
 	goals: {},
 	rest: null,
 	started: [],
+	disciplines: {},
 	removedSessions: {},
 	logged: {}
 });
@@ -51,8 +54,8 @@ function evolveOne(state: LedgerState, event: LedgerEvent): LedgerState {
 		case 'SessionStarted': {
 			const started = [...state.started, data.session];
 			const logged = { ...state.logged, [data.session]: state.logged[data.session] ?? {} };
-			if (state.activeSession) return { ...state, started, logged };
-			return { ...state, started, logged, activeSession: data.session };
+			const disciplines = { ...state.disciplines, [data.session]: data.discipline };
+			return { ...state, started, disciplines, logged, activeSession: state.activeSession ?? data.session };
 		}
 		case 'EntryLogged': {
 			const forSession = state.logged[data.session];
@@ -94,6 +97,11 @@ const checkRounds = (rounds: number | undefined) => {
 	if (rounds !== undefined && (!isInt(rounds) || rounds < 1)) throw new ValidationError('A circuit is a whole number of rounds.');
 };
 
+const checkMeasure = (m: Measure, discipline: Discipline) => {
+	validateMeasure(m);
+	if (milesOf(m) !== undefined && discipline !== 'run') throw new ValidationError('Only a run has a distance.');
+};
+
 /** Which new facts a request produces, or throws — every "no" lives here; zero events is a valid answer. */
 export const decide = (command: LedgerCommand, state: LedgerState): LedgerEvent[] => {
 	switch (command.type) {
@@ -111,7 +119,7 @@ export const decide = (command: LedgerCommand, state: LedgerState): LedgerEvent[
 			if (!state.activeSession || state.activeSession !== session)
 				throw new IllegalStateError('No session in progress — start one from Today.');
 			if (!item || !isInt(index) || index < 1) throw new ValidationError('Entry has no identity.');
-			validateMeasure(measure);
+			checkMeasure(measure, state.disciplines[session]);
 			if (state.logged[session]?.[entryKey(item, index)]) return [];
 			return [{ type: 'EntryLogged', data: { ...command.data, measure: normaliseMeasure(measure) } }];
 		}
@@ -125,7 +133,7 @@ export const decide = (command: LedgerCommand, state: LedgerState): LedgerEvent[
 			const was = state.logged[session]?.[entryKey(item, index)];
 			if (!was) throw new IllegalStateError('Nothing logged there to correct.');
 			if (was !== measure.of) throw new IllegalStateError('A correction keeps what the set measured.');
-			validateMeasure(measure);
+			checkMeasure(measure, state.disciplines[session]);
 			return [{ type: 'EntryCorrected', data: { ...command.data, measure: normaliseMeasure(measure) } }];
 		}
 
@@ -142,7 +150,7 @@ export const decide = (command: LedgerCommand, state: LedgerState): LedgerEvent[
 				const key = entryKey(en.item, en.index);
 				if (seen.has(key)) throw new ValidationError(`"${en.item}" ${en.index} is listed twice.`);
 				seen.add(key);
-				validateMeasure(en.measure);
+				checkMeasure(en.measure, discipline);
 			}
 			return [
 				{ type: 'SessionStarted', data: { session, plan, at: startAt, mode: 'after', discipline, ...workoutOf(command.data) } },
