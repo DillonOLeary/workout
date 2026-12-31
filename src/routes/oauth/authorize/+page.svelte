@@ -8,7 +8,7 @@
 <div class="consent">
 	<div class="stack">
 		<h1 class="wordmark">LEDGER</h1>
-		<p class="ask"><strong>{data.name}</strong> wants to read your training ledger: your sessions, sets and the week's plan.</p>
+		<p class="ask"><strong>{data.name}</strong> wants to read your training ledger: your sessions, sets, plan and settings.</p>
 		<Note size="sm" tone="stone">It will send you back to {data.host}. It cannot log, change or remove anything.</Note>
 		<form method="POST" class="act">
 			<Primary type="submit" name="decision" value="allow">Allow</Primary>

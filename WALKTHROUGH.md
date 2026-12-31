@@ -888,9 +888,17 @@ Things to notice:
 ### The MCP endpoint — the ledger, read by an assistant
 
 `/mcp` lets an MCP client (Claude, added as a custom connector) read the
-ledger: [mcp.ts](src/lib/server/mcp.ts) answers JSON-RPC, and its three tools,
-`recent_sessions`, `exercise_history` and `this_week`, are the same projections
-the screens fold, so nothing new learns the stream. It speaks the Streamable
+ledger: [mcp.ts](src/lib/server/mcp.ts) answers JSON-RPC, and its tools are the
+same projections the screens fold, so nothing new learns the stream:
+
+| tool | what it reads |
+|---|---|
+| `this_week` | Today: done against asked, by practice and by day, a session in progress, the deal |
+| `workout_details` | the floor: one routine written out, with the sets and loads the rule gives next |
+| `recent_sessions` · `exercise_history` · `monthly_totals` | the Ledger: any session by date, one exercise over time, the months |
+| `plan_settings` | Plan: the programme, the practices and goals, rest, the menu, and when any of it changed |
+
+The account id, the passkeys and the raw stream are left out on purpose. It speaks the Streamable
 HTTP transport in its plainest form: one POST, one JSON answer, no stream and
 no session, so it fits a Worker's one-connection-per-request rule unchanged.
 A tool's sets carry the Ledger's own line (`setsLine`) and a `unit`, because a
