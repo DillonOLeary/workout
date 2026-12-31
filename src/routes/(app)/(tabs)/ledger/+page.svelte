@@ -1,7 +1,9 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { Caption, Card, Cell, Note, Row, Stepper, Title } from '$lib/ui';
-	import { cellLegend, dayMarks, disciplineLabel, levelName, monthLine, paceLine, setValue, setsLine, weekChangeLine, whenLabel } from '$lib/domain/labels';
+	import { deviceZone } from '$lib/zone';
+	import { dayOf } from '$lib/domain/day';
+	import { cellLegend, dayMarks, disciplineLabel, fmtDate, levelName, monthLine, paceLine, setValue, setsLine, weekChangeLine, whenLabel } from '$lib/domain/labels';
 	import { countOf, loadOf, type Measure } from '$lib/domain/measure';
 	import { DISCIPLINES, classKeys, disciplinesOf, levelsOf, routineTitle, type Discipline, type Exercise } from '$lib/domain/plan';
 	import { bumpCount, bumpLoad } from '$lib/domain/progression';
@@ -11,10 +13,11 @@
 
 	let { data, form }: PageProps = $props();
 	const now = Date.now();
+	const tz = deviceZone();
 
 	let plan = $derived(data.plans.find((p) => p.id === data.activePlanId) ?? data.plans[0]);
-	let grid = $derived(monthGrid(data.events, now));
-	let tally = $derived(weekTally(data.events, plan, now));
+	let grid = $derived(monthGrid(data.events, now, tz));
+	let tally = $derived(weekTally(data.events, plan, now, tz));
 	let entries = $derived(projectSessions(data.events));
 	let legend = $derived.by((): Discipline[] => {
 		const out = disciplinesOf(plan);
@@ -27,10 +30,7 @@
 	let changes = $derived(weekChanges(data.events));
 	type Item = { kind: 'session'; s: SessionView } | { kind: 'change'; c: WeekChange };
 	type Month = { key: string; line: string; items: Item[] };
-	const monthKey = (iso: string) => {
-		const d = new Date(iso);
-		return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-	};
+	const monthKey = (iso: string) => new Date(dayOf(iso, tz)).toISOString().slice(0, 7);
 	let months = $derived.by((): Month[] => {
 		const all: Item[] = [...entries.map((s): Item => ({ kind: 'session', s })), ...changes.map((c): Item => ({ kind: 'change', c }))];
 		const at = (i: Item) => (i.kind === 'session' ? i.s.at : i.c.at);
@@ -44,7 +44,7 @@
 		}
 		for (const m of out) {
 			const sessions = m.items.flatMap((i) => (i.kind === 'session' ? [i.s] : []));
-			m.line = monthLine(at(m.items[0]), sessions.length, DISCIPLINES.map((discipline) => ({ discipline, n: sessions.filter((s) => s.discipline === discipline).length })), now);
+			m.line = monthLine(at(m.items[0]), sessions.length, DISCIPLINES.map((discipline) => ({ discipline, n: sessions.filter((s) => s.discipline === discipline).length })), now, tz);
 		}
 		return out;
 	});
@@ -71,7 +71,7 @@
 		return out;
 	});
 	const exByName = (name: string): Exercise | undefined => exercises.get(name);
-	const whenOf = (s: SessionView) => `${whenLabel(s.at, now)} · ${sessionSummaryOf(s)}${s.mode === 'after' ? ' · after' : ''}`;
+	const whenOf = (s: SessionView) => `${whenLabel(s.at, now, tz)} · ${sessionSummaryOf(s)}${s.mode === 'after' ? ' · after' : ''}`;
 	const changeText = (c: WeekChange) => weekChangeLine({ programme: c.programme, blocks: c.blocks, goals: c.goals }, planName);
 
 	// fixing the latest session: every set of every line as −/+ in place; one CorrectEntry per changed set when Done
@@ -140,7 +140,7 @@
 		{#if isMonthOpen(m.key)}
 			{#each m.items as it (it.kind === 'session' ? it.s.id : it.c.at)}
 				{#if it.kind === 'change'}
-					<div class="change"><span class="rule"></span><Note size="sm" tone="stone">{it.c.dateLabel} · {changeText(it.c)}</Note><span class="rule"></span></div>
+					<div class="change"><span class="rule"></span><Note size="sm" tone="stone">{fmtDate(it.c.at, tz)} · {changeText(it.c)}</Note><span class="rule"></span></div>
 				{:else}
 					{@const s = it.s}
 					{@const latest = s.id === data.latestSession}

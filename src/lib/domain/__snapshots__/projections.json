@@ -646,7 +646,6 @@
 			"discipline": "lift",
 			"plan": "ab-fullbody-v1",
 			"at": "2026-09-22T11:00:00.000Z",
-			"dateLabel": "Tue, Sep 22",
 			"finished": false,
 			"mode": "live",
 			"rows": [
@@ -683,7 +682,6 @@
 			"discipline": "yoga",
 			"plan": "ab-fullbody-v1",
 			"at": "2026-09-21T18:00:00.000Z",
-			"dateLabel": "Mon, Sep 21",
 			"finished": true,
 			"mode": "after",
 			"rows": [],
@@ -707,7 +705,6 @@
 			"discipline": "mobility",
 			"plan": "ab-fullbody-v1",
 			"at": "2026-09-21T07:00:00.000Z",
-			"dateLabel": "Mon, Sep 21",
 			"finished": true,
 			"mode": "live",
 			"rows": [
@@ -745,7 +742,6 @@
 			"discipline": "run",
 			"plan": "ab-fullbody-v1",
 			"at": "2026-09-20T07:00:00.000Z",
-			"dateLabel": "Sun, Sep 20",
 			"finished": true,
 			"mode": "after",
 			"rows": [],
@@ -769,7 +765,6 @@
 			"discipline": "lift",
 			"plan": "ab-fullbody-v1",
 			"at": "2026-09-19T07:00:00.000Z",
-			"dateLabel": "Sat, Sep 19",
 			"finished": true,
 			"mode": "live",
 			"rows": [
@@ -863,7 +858,6 @@
 			"discipline": "bodyweight",
 			"plan": "ab-fullbody-v1",
 			"at": "2026-09-17T07:00:00.000Z",
-			"dateLabel": "Thu, Sep 17",
 			"finished": true,
 			"mode": "live",
 			"rows": [
@@ -951,7 +945,6 @@
 			"discipline": "mobility",
 			"plan": "ab-fullbody-v1",
 			"at": "2026-09-16T07:00:00.000Z",
-			"dateLabel": "Wed, Sep 16",
 			"finished": true,
 			"mode": "after",
 			"rows": [
@@ -1008,7 +1001,6 @@
 			"discipline": "run",
 			"plan": "ab-fullbody-v1",
 			"at": "2026-09-14T07:00:00.000Z",
-			"dateLabel": "Mon, Sep 14",
 			"finished": true,
 			"mode": "live",
 			"rows": [],
@@ -1032,7 +1024,6 @@
 			"discipline": "lift",
 			"plan": "ab-fullbody-v1",
 			"at": "2026-09-13T07:00:00.000Z",
-			"dateLabel": "Sun, Sep 13",
 			"finished": true,
 			"mode": "live",
 			"rows": [
@@ -1144,7 +1135,6 @@
 			"discipline": "bodyweight",
 			"plan": "ab-fullbody-v1",
 			"at": "2026-09-10T18:00:00.000Z",
-			"dateLabel": "Thu, Sep 10",
 			"finished": true,
 			"mode": "live",
 			"rows": [
@@ -1320,7 +1310,6 @@
 			"discipline": "lift",
 			"plan": "ab-fullbody-v1",
 			"at": "2026-09-02T07:00:00.000Z",
-			"dateLabel": "Wed, Sep 2",
 			"finished": true,
 			"mode": "live",
 			"rows": [
@@ -1425,7 +1414,6 @@
 			"discipline": "lift",
 			"plan": "her-12-v1",
 			"at": "2026-08-09T07:00:00.000Z",
-			"dateLabel": "Sun, Aug 9",
 			"finished": true,
 			"mode": "live",
 			"rows": [
@@ -1469,7 +1457,6 @@
 			"discipline": "yoga",
 			"plan": "yoga-2day-v1",
 			"at": "2026-08-07T07:00:00.000Z",
-			"dateLabel": "Fri, Aug 7",
 			"finished": true,
 			"mode": "live",
 			"rows": [
@@ -1501,7 +1488,6 @@
 			"discipline": "run",
 			"plan": "ab-fullbody-v1",
 			"at": "2026-08-05T07:00:00.000Z",
-			"dateLabel": "Wed, Aug 5",
 			"finished": true,
 			"mode": "live",
 			"rows": [],
@@ -1525,7 +1511,6 @@
 			"discipline": "run",
 			"plan": "ab-fullbody-v1",
 			"at": "2026-08-03T07:00:00.000Z",
-			"dateLabel": "Mon, Aug 3",
 			"finished": true,
 			"mode": "live",
 			"rows": [],
@@ -1543,7 +1528,6 @@
 			"discipline": "lift",
 			"plan": "ab-fullbody-v1",
 			"at": "2026-07-30T07:00:00.000Z",
-			"dateLabel": "Thu, Jul 30",
 			"finished": true,
 			"mode": "live",
 			"rows": [
@@ -1662,7 +1646,6 @@
 			"discipline": "lift",
 			"plan": "ab-fullbody-v1",
 			"at": "2026-07-28T07:00:00.000Z",
-			"dateLabel": "Tue, Jul 28",
 			"finished": true,
 			"mode": "live",
 			"rows": [
@@ -1781,7 +1764,6 @@
 			"discipline": "run",
 			"plan": "",
 			"at": "2026-07-27T06:30:00.000Z",
-			"dateLabel": "Mon, Jul 27",
 			"finished": true,
 			"mode": "after",
 			"rows": [],
@@ -1805,7 +1787,6 @@
 			"discipline": "lift",
 			"plan": "ab-fullbody-v1",
 			"at": "2026-07-26T07:00:00.000Z",
-			"dateLabel": "Sun, Jul 26",
 			"finished": true,
 			"mode": "live",
 			"rows": [
@@ -1953,7 +1934,6 @@
 	"weekChanges": [
 		{
 			"at": "2026-09-21T09:00:00.000Z",
-			"dateLabel": "Mon, Sep 21",
 			"blocks": [
 				{
 					"block": "yoga",
@@ -1964,7 +1944,6 @@
 		},
 		{
 			"at": "2026-09-20T06:00:00.000Z",
-			"dateLabel": "Sun, Sep 20",
 			"blocks": [],
 			"goals": [
 				{
@@ -1976,7 +1955,6 @@
 		},
 		{
 			"at": "2026-09-19T07:00:00.000Z",
-			"dateLabel": "Sat, Sep 19",
 			"blocks": [],
 			"goals": [
 				{
@@ -1987,7 +1965,6 @@
 		},
 		{
 			"at": "2026-09-03T07:00:00.000Z",
-			"dateLabel": "Thu, Sep 3",
 			"blocks": [
 				{
 					"block": "yoga",
@@ -2004,7 +1981,6 @@
 		},
 		{
 			"at": "2026-08-10T07:00:00.000Z",
-			"dateLabel": "Mon, Aug 10",
 			"blocks": [
 				{
 					"block": "yoga",
@@ -2024,7 +2000,6 @@
 		},
 		{
 			"at": "2026-08-08T07:00:00.000Z",
-			"dateLabel": "Sat, Aug 8",
 			"blocks": [
 				{
 					"block": "yoga",
@@ -2044,7 +2019,6 @@
 		},
 		{
 			"at": "2026-08-06T07:00:00.000Z",
-			"dateLabel": "Thu, Aug 6",
 			"blocks": [
 				{
 					"block": "yoga",
@@ -2063,7 +2037,6 @@
 		},
 		{
 			"at": "2026-07-24T07:00:00.000Z",
-			"dateLabel": "Fri, Jul 24",
 			"blocks": [
 				{
 					"block": "yoga",

@@ -1,13 +1,14 @@
+import { dayOf, type Zone } from './day';
 import type { LedgerEvent, Workout } from './events';
 import { disciplineLabel, levelLine, setsPhrase } from './labels';
 import { cycleDisciplines, levelsOf, routineGroups, routineTitle, type Cycle, type Discipline, type Exercise, type Plan } from './plan';
 import { REENTRY_DAYS, REENTRY_WARN_DAYS, daysUntilReentry, nextRounds, roundsDone, suggest } from './progression';
-import { dayKey, historyFor, projectSessions, sessionEntries, type SessionView } from './projections';
+import { historyFor, projectSessions, sessionEntries, type SessionView } from './projections';
 import { workoutMinutes } from './steps';
 
 /**
  * The week's rules over the read model: owed (`weekProgress`), next (`nextInCycle`), a circuit's level (`roundsFor`), a pool's turn (`turnOf`)
- * and the deal (`queue`). Pure folds; `now` is an argument. README.md is the contract.
+ * and the deal (`queue`). Pure folds; `now` and the zone its days are in are arguments. README.md is the contract.
  */
 
 const DAY = 86400000;
@@ -24,17 +25,17 @@ const ofDisciplines = (sessions: SessionView[], plan: Plan, cycles: Cycle[]): Se
 	const ds = cycles.flatMap((c) => cycleDisciplines(plan, c));
 	return sessions.filter((s) => ds.includes(s.discipline));
 };
-/** Yoga is that day's stretch: one yoga session for each local day that has no stretch of its own. */
-function yogaAsStretch(sessions: SessionView[]): Set<SessionView> {
-	const day = (s: SessionView) => dayKey(new Date(s.at));
+/** Yoga is that day's stretch: one yoga session for each day in `tz` that has no stretch of its own. */
+function yogaAsStretch(sessions: SessionView[], tz: Zone): Set<SessionView> {
+	const day = (s: SessionView) => dayOf(s.at, tz);
 	const covered = new Set(sessions.filter((s) => s.discipline === 'mobility').map(day));
 	return new Set(sessions.filter((s) => s.discipline === 'yoga' && !covered.has(day(s)) && covered.add(day(s))));
 }
 /** The sessions this cycle's week counts: those of its pool's disciplines, whatever plan offered them — and for a stretch, yoga on a day without one — newest first. */
-function countedBy(sessions: SessionView[], plan: Plan, cycle: Cycle): SessionView[] {
+function countedBy(sessions: SessionView[], plan: Plan, cycle: Cycle, tz: Zone): SessionView[] {
 	const own = new Set(ofDisciplines(sessions, plan, poolOf(plan, cycle)));
 	if (!cycleDisciplines(plan, cycle).includes('mobility')) return [...own];
-	const yoga = yogaAsStretch(sessions);
+	const yoga = yogaAsStretch(sessions, tz);
 	return sessions.filter((s) => own.has(s) || yoga.has(s));
 }
 const inWeek = (s: SessionView, now: number): boolean => {
@@ -45,8 +46,8 @@ const inWeek = (s: SessionView, now: number): boolean => {
 const turnedBy = (sessions: SessionView[], plan: Plan, cycle: Cycle): SessionView[] =>
 	sessions.filter((s) => s.finished && s.plan === plan.id && cycle.routines.includes(s.workout.routine));
 /** The last finished session this cycle counts, if any. */
-const lastCounted = (sessions: SessionView[], plan: Plan, cycle: Cycle): SessionView | undefined =>
-	countedBy(sessions, plan, cycle).find((s) => s.finished);
+const lastCounted = (sessions: SessionView[], plan: Plan, cycle: Cycle, tz: Zone): SessionView | undefined =>
+	countedBy(sessions, plan, cycle, tz).find((s) => s.finished);
 
 /** The routine after the last one of this cycle you finished — derived, never stored; nothing finished → the first. */
 export function nextInCycle(events: LedgerEvent[], plan: Plan, cycle: Cycle): string {
@@ -70,8 +71,8 @@ export function roundsFor(events: LedgerEvent[], plan: Plan, routine: string): n
 }
 
 /** Sessions of this cycle's pool in the trailing seven days, against the pool's target — the shares added up. An unfinished one today counts. */
-export function weekProgress(events: LedgerEvent[], plan: Plan, cycle: Cycle, now: number): { done: number; target: number } {
-	const done = countedBy(projectSessions(events), plan, cycle).filter((s) => inWeek(s, now)).length;
+export function weekProgress(events: LedgerEvent[], plan: Plan, cycle: Cycle, now: number, tz: Zone): { done: number; target: number } {
+	const done = countedBy(projectSessions(events), plan, cycle, tz).filter((s) => inWeek(s, now)).length;
 	return { done, target: poolOf(plan, cycle).reduce((n, c) => n + c.target, 0) };
 }
 
@@ -93,10 +94,10 @@ export function turnOf(events: LedgerEvent[], plan: Plan, cycle: Cycle, now: num
 }
 
 /** Days since each cycle last turned — null when it never has. */
-export function staleness(events: LedgerEvent[], plan: Plan, now: number): { cycle: string; daysSince: number | null }[] {
+export function staleness(events: LedgerEvent[], plan: Plan, now: number, tz: Zone): { cycle: string; daysSince: number | null }[] {
 	const sessions = projectSessions(events);
 	return plan.cycles.map((c) => {
-		const last = lastCounted(sessions, plan, c);
+		const last = lastCounted(sessions, plan, c, tz);
 		return { cycle: c.id, daysSince: last ? (now - Date.parse(last.at)) / DAY : null };
 	});
 }
@@ -133,14 +134,14 @@ function staleTier(daysSince: number | null, target: number): number {
  * In a pool only the turn carries what is owed; the other way to pay it is always dealt and never above anything owed.
  * A cycle that names a class deals the class as its turn and its next routine behind it, the same way.
  */
-export function queue(events: LedgerEvent[], plan: Plan, now: number): Candidate[] {
+export function queue(events: LedgerEvent[], plan: Plan, now: number, tz: Zone): Candidate[] {
 	const sessions = projectSessions(events);
 	type Scored = { c: Candidate; order: number };
 	const scored: Scored[] = [];
 	for (const [order, cycle] of plan.cycles.entries()) {
-		const { done, target } = weekProgress(events, plan, cycle, now);
+		const { done, target } = weekProgress(events, plan, cycle, now, tz);
 		const shortfall = Math.max(0, target - done);
-		const lastIn = lastCounted(sessions, plan, cycle);
+		const lastIn = lastCounted(sessions, plan, cycle, tz);
 		const stale = staleTier(lastIn ? (now - Date.parse(lastIn.at)) / DAY : null, target);
 		const pooled = turnOf(events, plan, cycle, now).id === cycle.id;
 		const deal = (routine: string, turn: boolean, rounds?: number) => {
@@ -221,7 +222,7 @@ export function tuckedAway(events: LedgerEvent[], plan: Plan, now: number): stri
  * The week so far: every session in the trailing seven days against everything the on cycles ask, and which of them are behind.
  * A session is counted once: a yoga day that saves a stretch takes that stretch off what is asked.
  */
-export function weekTally(events: LedgerEvent[], plan: Plan, now: number): { done: number; asked: number; gaps: string[] } {
+export function weekTally(events: LedgerEvent[], plan: Plan, now: number, tz: Zone): { done: number; asked: number; gaps: string[] } {
 	const cutoff = now - 7 * DAY;
 	const done = projectSessions(events).filter((s) => {
 		const t = Date.parse(s.at);
@@ -229,13 +230,13 @@ export function weekTally(events: LedgerEvent[], plan: Plan, now: number): { don
 	}).length;
 	const owed = plan.cycles.filter((c) => c.target > 0);
 	const saved = (c: Cycle) => {
-		const { done, target } = weekProgress(events, plan, c, now);
+		const { done, target } = weekProgress(events, plan, c, now, tz);
 		const own = ofDisciplines(projectSessions(events), plan, poolOf(plan, c)).filter((s) => inWeek(s, now)).length;
 		return Math.max(0, Math.min(done, target) - own);
 	};
 	const asked = owed.reduce((n, c) => n + c.target - saved(c), 0);
 	const short = owed.filter((c) => {
-		const week = weekProgress(events, plan, c, now);
+		const week = weekProgress(events, plan, c, now, tz);
 		return week.done < week.target;
 	});
 	const gaps = [...new Set(short.map((c) => poolRoot(plan, c).title.toLowerCase()))];

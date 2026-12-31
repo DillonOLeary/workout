@@ -1,8 +1,12 @@
 import { json } from '@sveltejs/kit';
+import { env } from '$env/dynamic/private';
 import { bearerUid } from '$lib/server/oauth';
 import { handleRpc, type RpcRequest } from '$lib/server/mcp';
 import { readLedgerEvents } from '$lib/server/ledger';
 import type { RequestHandler } from './$types';
+
+/** The zone the ledger's days are in when no browser is there to say: a Worker's own clock is UTC. */
+const homeZone = () => env.HOME_TZ || 'America/New_York';
 
 /** No token, or a dead one: the 401 that tells an MCP client where to sign in. */
 const unauthorized = (origin: string) =>
@@ -17,7 +21,7 @@ export const POST: RequestHandler = async ({ request, url }) => {
 	if (!uid) return unauthorized(url.origin);
 	const msg = (await request.json().catch(() => null)) as RpcRequest | null;
 	if (!msg || Array.isArray(msg)) return json({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'One JSON-RPC message per request' } }, { status: 400 });
-	const answer = await handleRpc(msg, { events: () => readLedgerEvents(uid), now: Date.now() });
+	const answer = await handleRpc(msg, { events: () => readLedgerEvents(uid), now: Date.now(), tz: homeZone() });
 	return answer ? json(answer) : new Response(null, { status: 202 });
 };
 

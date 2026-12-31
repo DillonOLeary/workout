@@ -5,6 +5,8 @@
 	import { unsentFor } from '$lib/floor/entry-queue.svelte';
 	import LogAfter from '$lib/today/LogAfter.svelte';
 	import { Caption, Card, Cell, Note, Primary, Row, Title } from '$lib/ui';
+	import { deviceZone } from '$lib/zone';
+	import { dayOf } from '$lib/domain/day';
 	import { dayMarks, groupLabel, dealCaption, disciplineLabel, levelName, weekLine } from '$lib/domain/labels';
 	import { classKeys, cycleDisciplines, disciplineOf, levelsOf, routineKeys, routineTitle, type Discipline } from '$lib/domain/plan';
 	import { projectSessions, sessionEntries, sessionSummaryOf, weekStrip, type DayCell } from '$lib/domain/projections';
@@ -14,16 +16,17 @@
 
 	let { data, form }: PageProps = $props();
 	const now = Date.now();
+	const tz = deviceZone();
 
 	let plan = $derived(data.plans.find((p) => p.id === data.activePlanId) ?? data.plans[0]);
 	let session = $derived(data.activeSession);
-	let strip = $derived(weekStrip(data.events, now));
-	let tally = $derived(weekTally(data.events, plan, now));
+	let strip = $derived(weekStrip(data.events, now, tz));
+	let tally = $derived(weekTally(data.events, plan, now, tz));
 	// an empty cell shows its weekday's initial — the first letter of "Sun, Aug 23"
 	const cellLabel = (c: DayCell) => c.label[0];
 
 	// the deal by practice: one card for the routine picked — the deal's first until you pick — and every practice under it, to start or to log
-	let deck = $derived(queue(data.events, plan, now));
+	let deck = $derived(queue(data.events, plan, now, tz));
 	let tucked = $derived(tuckedAway(data.events, plan, now));
 	let rows = $derived(dealByGroup(deck, plan, tucked));
 	// everything not in the week's list, in one place: what you rarely do, and what is switched off in Plan
@@ -33,7 +36,7 @@
 	let sel = $derived(picked ?? deck[0]?.workout.routine ?? null);
 	const cycleTitle = (id: string) => plan.cycles.find((c) => c.id === id)?.title ?? id;
 	// owed, once per cycle: the card's caption and every row read the same numbers
-	let progress = $derived(new Map(plan.cycles.map((c) => [c.id, weekProgress(data.events, plan, c, now)])));
+	let progress = $derived(new Map(plan.cycles.map((c) => [c.id, weekProgress(data.events, plan, c, now, tz)])));
 	const progressOf = (id: string) => progress.get(id) ?? { done: 0, target: 0 };
 	/** the cycle a discipline's sessions count toward — its pool's root — or none while its practice is off */
 	const weekOf = (d: Discipline | undefined) => {
@@ -103,9 +106,7 @@
 		if (session || !data.latestSession) return null;
 		const s = projectSessions(data.events).find((x) => x.id === data.latestSession);
 		if (!s) return null;
-		const when = new Date(s.finishedAt ?? s.at), d = new Date(now);
-		const sameDay = when.getFullYear() === d.getFullYear() && when.getMonth() === d.getMonth() && when.getDate() === d.getDate();
-		if (s.mode !== 'after' && !sameDay) return null;
+		if (s.mode !== 'after' && dayOf(s.finishedAt ?? s.at, tz) !== dayOf(now, tz)) return null;
 		const title = routineTitle(data.plans.find((p) => p.id === s.plan) ?? plan, s.workout.routine) ?? disciplineLabel(s.discipline);
 		return { id: s.id, title, summary: sessionSummaryOf(s) };
 	});

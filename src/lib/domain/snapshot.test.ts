@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { currentState, latestSessionOf } from './decider';
 import type { StoredEvent } from './events';
-import { composePlan, planExercises, progresses } from './plan';
-import { BLOCKS, DEFAULT_PROGRAMMES, FLOOR } from './plans';
+import { planExercises, progresses } from './plan';
+import { DEFAULT_PROGRAMMES, FLOOR } from './plans';
 import { suggest } from './progression';
-import { activeProgramme, goals, historyFor, monthGrid, practicesOn, projectSessions, restSeconds, sessionEntries, weekChanges, weekStrip } from './projections';
+import { activeProgramme, currentPlan, goals, historyFor, monthGrid, practicesOn, projectSessions, restSeconds, sessionEntries, weekChanges, weekStrip } from './projections';
 import { nextInCycle, queue, roundsFor, staleness, tuckedAway, weekProgress, weekTally } from './week';
 import { upcastAll } from './upcast';
 
@@ -13,7 +13,9 @@ import { upcastAll } from './upcast';
  * The committed JSON under __snapshots__/ is the domain's contract for the UI rebuild — a rule that changes fails here first.
  * Meant it? `pnpm test -- -u` rewrites the files and the diff is the review.
  */
-process.env.TZ = 'UTC';
+// the machine is fourteen hours from the zone asked for, so a fold that reads the machine's own day fails here
+process.env.TZ = 'Pacific/Kiritimati';
+const TZ = 'UTC';
 const NOW = Date.parse('2026-09-22T12:00:00Z');
 const DAY = 86400000;
 const at = (daysAgo: number, hour = 7) => new Date(NOW - daysAgo * DAY + (hour - 12) * 3600000).toISOString();
@@ -127,9 +129,12 @@ describe('the freeze — the whole stream through every rule, at one moment', ()
 	const programme = DEFAULT_PROGRAMMES.find((p) => p.id === (activeProgramme(events) ?? ''))!;
 	const on = practicesOn(events);
 	const asked = goals(events);
-	const rest = restSeconds(events);
-	const plan = composePlan(programme, BLOCKS, FLOOR, on, asked, rest);
+	const plan = currentPlan(events);
 	const state = currentState(events);
+
+	it('runs on a machine whose day is not the one asked for', () => {
+		expect(new Date(NOW).getTimezoneOffset()).toBe(-14 * 60);
+	});
 
 	it('the stream itself is what this test built — the input is frozen with the output', async () => {
 		await expect(JSON.stringify(stored, null, '\t')).toMatchFileSnapshot('./__snapshots__/stream.json');
@@ -153,19 +158,19 @@ describe('the freeze — the whole stream through every rule, at one moment', ()
 			now: new Date(NOW).toISOString(),
 			state: { activeSession: state.activeSession, latestSession: latestSessionOf(state), activeProgramme: state.activeProgramme, practices: state.practices, goals: state.goals, rest: state.rest },
 			week: { programme: programme.id, practicesOn: on, goals: asked, rest: plan.rest ?? null, cycles: plan.cycles },
-			owed: plan.cycles.map((c) => ({ cycle: c.id, ...weekProgress(events, plan, c, NOW) })),
+			owed: plan.cycles.map((c) => ({ cycle: c.id, ...weekProgress(events, plan, c, NOW, TZ) })),
 			next: plan.cycles.map((c) => ({ cycle: c.id, routine: nextInCycle(events, plan, c) })),
 			rounds: FLOOR.cycle.routines.map((r) => ({ routine: r, rounds: roundsFor(events, plan, r) ?? null })),
-			staleness: staleness(events, plan, NOW).map((s) => ({ ...s, daysSince: s.daysSince === null ? null : Math.round(s.daysSince * 100) / 100 })),
-			deal: queue(events, plan, NOW),
+			staleness: staleness(events, plan, NOW, TZ).map((s) => ({ ...s, daysSince: s.daysSince === null ? null : Math.round(s.daysSince * 100) / 100 })),
+			deal: queue(events, plan, NOW, TZ),
 			tucked: tuckedAway(events, plan, NOW),
-			tally: weekTally(events, plan, NOW),
+			tally: weekTally(events, plan, NOW, TZ),
 			load: exercises.map((ex) => ({ exercise: ex.name, suggestion: suggest(historyFor(events, ex.name, state.activeSession ?? undefined), ex, NOW) })),
 			sessions,
 			openSession: state.activeSession ? sessionEntries(events, state.activeSession) : [],
 			weekChanges: weekChanges(events),
-			strip: weekStrip(events, NOW),
-			month: monthGrid(events, NOW)
+			strip: weekStrip(events, NOW, TZ),
+			month: monthGrid(events, NOW, TZ)
 		};
 		await expect(JSON.stringify(out, null, '\t')).toMatchFileSnapshot('./__snapshots__/projections.json');
 	});

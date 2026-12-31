@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { fmtDate } from './labels';
 import type { Measure } from './measure';
 import type { Exercise } from './plan';
 import {
@@ -27,7 +26,7 @@ const reps = (r: number): Measure => ({ of: 'reps', reps: r });
 const hist = (entries: { daysAgo: number; sets: Measure[] }[]): History =>
 	entries.map((e) => {
 		const at = new Date(NOW - e.daysAgo * DAY).toISOString();
-		return { at, dateLabel: fmtDate(at), sets: e.sets };
+		return { at, sets: e.sets };
 	});
 const one = (daysAgo: number, ...sets: Measure[]) => hist([{ daysAgo, sets }]);
 

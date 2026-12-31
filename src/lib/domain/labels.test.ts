@@ -10,6 +10,7 @@ import type { Exercise } from './plan';
 import { suggest, type History } from './progression';
 
 const DAY = 86400000;
+const TZ = 'America/New_York';
 const NOW = Date.parse('2026-08-23T18:00:00Z');
 const load = (w: number, r: number): Measure => ({ of: 'load', load: w, reps: r });
 const hold = (s: number, target?: number, weight?: number): Measure => ({ of: 'hold', seconds: s, ...(target !== undefined ? { target } : {}), ...(weight !== undefined ? { load: weight } : {}) });
@@ -17,7 +18,7 @@ const reps = (r: number): Measure => ({ of: 'reps', reps: r });
 const hist = (entries: { daysAgo: number; sets: Measure[] }[]): History =>
 	entries.map((e) => {
 		const at = new Date(NOW - e.daysAgo * DAY).toISOString();
-		return { at, dateLabel: fmtDate(at), sets: e.sets };
+		return { at, sets: e.sets };
 	});
 
 const goblet: Exercise = { name: 'Goblet Squat', equip: '', tag: '', kind: 'load', sets: 3, lo: 6, hi: 12, progress: { of: 'size', start: 35, inc: 5, rack: 'dumbbell' } };
@@ -40,8 +41,10 @@ describe('one number', () => {
 		expect(loadShort(35, goblet)).toBe('35 lb');
 	});
 	it('reads dates two ways', () => {
-		expect(fmtDate('2026-08-23T18:00:00Z')).toMatch(/^Sun, Aug 23$/);
-		expect(fmtShort('2026-08-23T18:00:00Z')).toBe('Aug 23');
+		expect(fmtDate('2026-08-23T18:00:00Z', TZ)).toMatch(/^Sun, Aug 23$/);
+		expect(fmtShort('2026-08-23T18:00:00Z', TZ)).toBe('Aug 23');
+		expect(fmtDate('2026-08-24T01:00:00Z', TZ)).toBe('Sun, Aug 23');
+		expect(fmtDate('2026-08-24T01:00:00Z', 'UTC')).toBe('Mon, Aug 24');
 	});
 });
 
@@ -66,7 +69,7 @@ describe('rates — the running average in words', () => {
 		expect(rateLabel(67.5)).toBe('67.5');
 	});
 	it('says the window a strip covers', () => {
-		expect(spanLabel('2026-07-20T12:00:00Z', '2026-08-23T12:00:00Z')).toBe('Jul 20 – Aug 23');
+		expect(spanLabel('2026-07-20T12:00:00Z', '2026-08-23T12:00:00Z', TZ)).toBe('Jul 20 – Aug 23');
 	});
 	it('folds a session to one line for a collapsed card', () => {
 		expect(sessionSummary({ sets: 20, minutes: 48 })).toBe('20 sets · 48 min');
@@ -206,10 +209,10 @@ describe('sessionNoun — what Finish finishes', () => {
 
 describe('monthLine — a month of the Ledger, folded to one line', () => {
 	it('names the month, counts the sessions by discipline, and adds the year only when it isn’t this one', () => {
-		const now = Date.parse('2026-09-19T12:00:00');
+		const now = Date.parse('2026-09-19T12:00:00Z');
 		const counts = [{ discipline: 'lift' as const, n: 5 }, { discipline: 'yoga' as const, n: 0 }, { discipline: 'run' as const, n: 3 }, { discipline: 'mobility' as const, n: 3 }];
-		expect(monthLine('2026-09-02T10:00:00', 11, counts, now)).toBe('SEPTEMBER · 11 sessions · 5 lift · 3 run · 3 stretch');
-		expect(monthLine('2025-12-02T10:00:00', 1, [{ discipline: 'lift', n: 1 }], now)).toBe('DECEMBER 2025 · 1 session · 1 lift');
+		expect(monthLine('2026-09-02T10:00:00Z', 11, counts, now, TZ)).toBe('SEPTEMBER · 11 sessions · 5 lift · 3 run · 3 stretch');
+		expect(monthLine('2026-01-01T03:00:00Z', 1, [{ discipline: 'lift', n: 1 }], now, TZ)).toBe('DECEMBER 2025 · 1 session · 1 lift');
 	});
 });
 
@@ -233,11 +236,11 @@ describe('v3 — the cell, the card, the pace, the when', () => {
 		expect(paceLine(9, 9, [])).toBe('9 of 9 this week — all square.');
 	});
 	it('says when, relative until it stops being useful', () => {
-		const now = Date.parse('2026-09-22T12:00:00');
-		expect(whenLabel('2026-09-22T07:00:00', now)).toBe('today');
-		expect(whenLabel('2026-09-21T23:00:00', now)).toBe('yesterday');
-		expect(whenLabel('2026-09-16T07:00:00', now)).toBe('6 days ago');
-		expect(whenLabel('2026-08-23T07:00:00', now)).toBe('Aug 23');
+		const now = Date.parse('2026-09-22T12:00:00Z');
+		expect(whenLabel('2026-09-22T07:00:00Z', now, TZ)).toBe('today');
+		expect(whenLabel('2026-09-22T03:00:00Z', now, TZ)).toBe('yesterday');
+		expect(whenLabel('2026-09-16T07:00:00Z', now, TZ)).toBe('6 days ago');
+		expect(whenLabel('2026-08-23T07:00:00Z', now, TZ)).toBe('Aug 23');
 	});
 	it('doses an item on the card with the load the rule queued', () => {
 		expect(itemDose(goblet, 45)).toBe('45 lb · 3 × 6–12');

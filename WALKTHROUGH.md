@@ -20,7 +20,7 @@ lines and the few constraints it cannot state, so the *why* lives here.
  PostgreSQL event store on Neon           ← emt_messages: append-only facts
     │                                        (the programmes are code: DEFAULT_PROGRAMMES in plans.ts)
     ▼
- load() re-reads the stream → upcast → composePlan(programme, blocks on) → projections → the rule, the words → the UI
+ load() re-reads the stream → upcast → planFor(events, programme) → projections → the rule, the words → the UI
 ```
 
 One loop. Every button in the app goes around it, with one exception you will
@@ -45,6 +45,8 @@ Secrets live in `.env.local` (git-ignored), read at runtime via
   Until 2026-10-04 it also turned phone numbers into account ids; those ids are
   kept, but nothing derives from it now, so changing it only signs everyone out
   and a passkey signs them back in (§3)
+- `HOME_TZ` — optional: the zone the MCP endpoint's days are in, `America/New_York`
+  unless set (§3, the MCP endpoint)
 
 Run it: `pnpm dev` → http://localhost:5173. Check it: `pnpm check` — types
 (svelte-check), tests (vitest, `src/**/*.test.ts`) and the glyph snapshot, the
@@ -78,8 +80,9 @@ which job a file has tells you what belongs in it — and what doesn't:
 |---|---|---|---|
 | **vocabulary** | [measure.ts](src/lib/domain/measure.ts), [plan.ts](src/lib/domain/plan.ts), [events.ts](src/lib/domain/events.ts), [commands.ts](src/lib/domain/commands.ts) | the measure; the plan model and the week (routines, cycles, disciplines, practices, goals); the facts; the requests | closed unions, self-describing, past / imperative tense — and the *current* shape only |
 | **read boundary** | [upcast.ts](src/lib/domain/upcast.ts) | translate stored rows into today's vocabulary | the only place shape inference lives; an unknown name throws |
+| **the day** | [day.ts](src/lib/domain/day.ts) | which calendar day a moment falls on | the zone is an argument, never the machine's: a Worker runs in UTC |
 | **rules** | [decider.ts](src/lib/domain/decider.ts) | accept or refuse a command | state holds only what a rule needs; validates shape, never meaning |
-| **read model** | [projections.ts](src/lib/domain/projections.ts) | what happened — per session, per exercise, per day — and what the week is set to | pure folds over events; removal applied once; `now` is an argument |
+| **read model** | [projections.ts](src/lib/domain/projections.ts) | what happened — per session, per exercise, per day — and what the week is set to | pure folds over events; removal applied once; `now` and the zone are arguments |
 | **the week** | [week.ts](src/lib/domain/week.ts) | the rules over the read model: owed, next, the deal | one function per rule, named in [domain/README.md](src/lib/domain/README.md) |
 | **policy** | [progression.ts](src/lib/domain/progression.ts) | what every set should be next time | a function of (history, exercise, now) — knows nothing about events |
 | **words** | [labels.ts](src/lib/domain/labels.ts) | every phrase about a set, a load, a range, a week | one implementation per phrase, tested as strings |
@@ -236,9 +239,11 @@ yoga, stretching, cardio — each on or off, each at a cadence:
   goal applied — the run's minutes rewrite the run exercise's `lo`/`hi`, a
   `RestSet` rewrites the programme's `rest` while an exercise's own stands — and
   **every** routine and `routineInfo`, on or off, so a session of something
-  you switched off still has a title. The layout does this once
-  ([+layout.server.ts](src/routes/(app)/+layout.server.ts)) for every
-  programme, and no screen downstream can tell a block from the programme.
+  you switched off still has a title. `planFor(events, programme)` in
+  [projections.ts](src/lib/domain/projections.ts) is that fold read straight
+  from the stream, and `currentPlan(events)` the one the week runs on. The layout
+  ([+layout.server.ts](src/routes/(app)/+layout.server.ts)) asks for every
+  programme, the MCP endpoint for the current one, and no screen downstream can tell a block from the programme.
   `wholePlan(programme)` is the same fold with everything on and no goals —
   what the form actions use to stamp a discipline, and what `SHIPPED_PLANS`
   gives the tests.
@@ -442,7 +447,7 @@ else lives there:
   happened (a stored plan choice comes back as several events with one
   `at`), newest first, for the dividers between sessions in How it's going
 - `monthGrid` → the last `GRID_WEEKS` (5) weeks as a calendar, one cell per
-  local day, each cell saying what every session on it was, in order (`did:
+  day in the zone asked, each cell saying what every session on it was, in order (`did:
   ['yoga', 'lift']` is a normal Tuesday). A week of cells can only say "this
   week was quiet"; a month says whether that is the habit. `dayMarks` in
   labels.ts turns `did` into what the kit's `Cell` draws: one mark per
@@ -888,8 +893,16 @@ ledger: [mcp.ts](src/lib/server/mcp.ts) answers JSON-RPC, and its three tools,
 the screens fold, so nothing new learns the stream. It speaks the Streamable
 HTTP transport in its plainest form: one POST, one JSON answer, no stream and
 no session, so it fits a Worker's one-connection-per-request rule unchanged.
-It writes nothing yet; a write tool would be a command through `tryCommand`,
+A tool's sets carry the Ledger's own line (`setsLine`) and a `unit`, because a
+bare 40 does not say "lb each hand". It writes nothing yet; a write tool would be a command through `tryCommand`,
 stamped at the edge like a form action.
+
+A screen passes the domain its device's zone (`deviceZone` in
+[zone.ts](src/lib/zone.ts)). Here there is no device, and a Worker's clock is UTC,
+where a 9 pm lift in New York is already tomorrow: the date came out wrong, and
+yoga and a stretch on one evening fell on two days, so the week counted a
+stretch nobody did. So the route passes `HOME_TZ`. One zone serves every ledger
+until someone lives elsewhere; then it belongs in the stream, as a setting.
 
 It signs in by OAuth, the way an MCP client expects, and
 [oauth.ts](src/lib/server/oauth.ts) keeps no state, like the passkey ceremony:

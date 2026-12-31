@@ -4,6 +4,7 @@
 	import { invalidateAll } from '$app/navigation';
 	import { Caption, Card, Note, Primary, Row, Sheet, Stepper, Switch, Title } from '$lib/ui';
 	import { passkey, passkeysLeft } from '$lib/passkey';
+	import { deviceZone } from '$lib/zone';
 	import { goalHint, splitLine, weekHead, weekLine } from '$lib/domain/labels';
 	import { GOAL_MINUTES, GOAL_SESSIONS, REST_SECONDS, restFor, routineTitle, type Cycle, type Plan, type PracticeId } from '$lib/domain/plan';
 	import { BLOCKS, DEFAULT_PROGRAMMES, FLOOR } from '$lib/domain/plans';
@@ -13,6 +14,7 @@
 
 	let { data, form }: PageProps = $props();
 	const now = Date.now();
+	const tz = deviceZone();
 
 	let plan = $derived(data.plans.find((p) => p.id === data.activePlanId) ?? data.plans[0]);
 	let programme = $derived(DEFAULT_PROGRAMMES.find((p) => p.id === plan.id) ?? DEFAULT_PROGRAMMES[0]);
@@ -33,7 +35,7 @@
 			const keys = cycle.class ? [cycle.class] : cycle.routines;
 			const minutes = minutesOf(keys);
 			const runEx = r.id === 'run' ? plan.routines[cycle.routines[0]]?.find((e) => e.kind === 'run') : undefined;
-			const base = { ...r, cycle, programmeTarget: r.cycle.target, target, on: data.practicesOn.includes(r.id), done: weekProgress(data.events, plan, cycle, now).done, minutes };
+			const base = { ...r, cycle, programmeTarget: r.cycle.target, target, on: data.practicesOn.includes(r.id), done: weekProgress(data.events, plan, cycle, now, tz).done, minutes };
 			if (r.id === 'lift') {
 				const floor = Math.min(goal?.floor ?? 0, target);
 				const sub = floor === 0 ? programme.name : floor === target ? 'All at home' : `${target - floor} gym · ${floor} home`;

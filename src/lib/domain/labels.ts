@@ -1,28 +1,32 @@
 import { countOf, loadOf, uniformLoad, type Measure } from './measure';
+import { dayOf, daysBetween, type Zone } from './day';
 import type { Discipline, Exercise, Goal, PracticeId, PrepItem } from './plan';
 import { levelIndex, type Reason, type Suggestion } from './progression';
 
 /** The words: every phrase a screen shows about a set, a load, a range or a week, written once and tested as a string. */
 
 /** "Sun, Aug 23" */
-export function fmtDate(iso: string): string {
-	return new Date(iso).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+export function fmtDate(at: string | number, tz: Zone): string {
+	return new Date(at).toLocaleDateString('en-US', { timeZone: tz, weekday: 'short', month: 'short', day: 'numeric' });
 }
 
 /** "Aug 23" — without the weekday */
-export function fmtShort(iso: string): string {
-	return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+export function fmtShort(at: string | number, tz: Zone): string {
+	return new Date(at).toLocaleDateString('en-US', { timeZone: tz, month: 'short', day: 'numeric' });
 }
 
 /** "Aug 10 – Sep 12" */
-export function spanLabel(fromIso: string, toIso: string): string {
-	return `${fmtShort(fromIso)} – ${fmtShort(toIso)}`;
+export function spanLabel(from: string | number, to: string | number, tz: Zone): string {
+	return `${fmtShort(from, tz)} – ${fmtShort(to, tz)}`;
 }
+
+/** What a load is counted in: "lb each hand" · "lb" — bare for an exercise no plan knows any more */
+export const loadUnit = (ex?: Exercise): string => (ex?.kind === 'load' && ex.progress.each ? 'lb each hand' : 'lb');
 
 /** "40 lb each hand" · "35 lb" */
 export function loadLabel(weight: number, ex: Exercise): string {
 	if (ex.kind !== 'load') return '';
-	return ex.progress.each ? `${weight} lb each hand` : `${weight} lb`;
+	return `${weight} ${loadUnit(ex)}`;
 }
 
 /** "40 /hand" · "35 lb" — as a tile says it */
@@ -133,10 +137,10 @@ export function weekHead(sessions: number, minutes: number): string {
 export const weekLine = (done: number, target: number): string => `${done} of ${target} this week`;
 
 /** "SEPTEMBER · 11 sessions · 5 lift · 3 run · 3 stretch" — a month of the Ledger, folded to one line; the year only when it isn't this one */
-export function monthLine(iso: string, sessions: number, counts: { discipline: Discipline; n: number }[], now: number): string {
-	const d = new Date(iso);
-	const month = d.toLocaleDateString('en-US', { month: 'long' }).toUpperCase();
-	const year = d.getFullYear() === new Date(now).getFullYear() ? '' : ` ${d.getFullYear()}`;
+export function monthLine(iso: string, sessions: number, counts: { discipline: Discipline; n: number }[], now: number, tz: Zone): string {
+	const month = new Date(iso).toLocaleDateString('en-US', { timeZone: tz, month: 'long' }).toUpperCase();
+	const y = new Date(dayOf(iso, tz)).getUTCFullYear();
+	const year = y === new Date(dayOf(now, tz)).getUTCFullYear() ? '' : ` ${y}`;
 	const by = counts.filter((c) => c.n > 0).map((c) => `${c.n} ${disciplineLabel(c.discipline).toLowerCase()}`);
 	return [`${month}${year}`, `${sessions} ${sessions === 1 ? 'session' : 'sessions'}`, ...by].join(' · ');
 }
@@ -360,13 +364,12 @@ export const paceLine = (done: number, asked: number, gaps: string[]): string =>
 	`${weekLine(done, asked)} — ${gaps.length ? `${gaps.join(', ')} still owed.` : 'all square.'}`;
 
 /** "today" · "yesterday" · "6 days ago" · "Aug 23" past two weeks */
-export function whenLabel(iso: string, now: number): string {
-	const d = new Date(iso), n = new Date(now);
-	const days = Math.round((new Date(n.getFullYear(), n.getMonth(), n.getDate()).getTime() - new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()) / 86400000);
+export function whenLabel(iso: string, now: number, tz: Zone): string {
+	const days = daysBetween(dayOf(iso, tz), dayOf(now, tz));
 	if (days <= 0) return 'today';
 	if (days === 1) return 'yesterday';
 	if (days < 14) return `${days} days ago`;
-	return fmtShort(iso);
+	return fmtShort(iso, tz);
 }
 
 /** "45 lb · 3 × 6–12" · "3 × 10–20s" · "30 min" — one exercise on Today's card, with the load the rule has queued */

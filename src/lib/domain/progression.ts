@@ -3,7 +3,7 @@ import { MAX_REPS, progresses, type Counted, type Exercise, type Loaded } from '
 import { nextRung, prevRung, snapToRack } from './racks';
 
 /** One session's sets for one exercise — what the rule reads. */
-export type HistoryEntry = { at: string; dateLabel: string; sets: Measure[] };
+export type HistoryEntry = { at: string; sets: Measure[] };
 /** Every entry for one exercise, newest first. */
 export type History = HistoryEntry[];
 

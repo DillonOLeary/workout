@@ -2,13 +2,15 @@ import { describe, expect, it } from 'vitest';
 import type { LedgerEvent, StoredEvent } from './events';
 import { countOf } from './measure';
 import type { Discipline, Exercise, Plan } from './plan';
+import { DEFAULT_PROGRAMMES } from './plans';
 import { suggest } from './progression';
-import { activeProgramme, goals, historyFor, monthGrid, practicesOn, projectSessions, restSeconds, sessionEntries, weekChanges, weekStrip } from './projections';
+import { activeProgramme, currentPlan, goals, historyFor, monthGrid, planFor, practicesOn, projectSessions, restSeconds, sessionEntries, weekChanges, weekStrip } from './projections';
 import { RECENT_DAYS, dealByGroup, nextInCycle, poolOf, queue, roundsFor, staleness, tuckedAway, turnOf, weekProgress, weekTally } from './week';
 import { upcastAll } from './upcast';
 
 const DAY = 86400000;
 const NOW = Date.parse('2026-08-23T18:00:00Z');
+const TZ = 'America/New_York';
 
 type Entry = {
 	daysAgo: number;
@@ -170,21 +172,21 @@ describe('cycles — where each one is turned to, and how far behind', () => {
 			...did('y', 'hips', 'yoga', 2, 'other'),
 			...raw('RunLogged', { minutes: 30, at: new Date(NOW - 2 * DAY).toISOString() })
 		];
-		expect(weekProgress(ev, plan, LIFT, NOW)).toEqual({ done: 2, target: 3 });
-		expect(weekProgress(ev, plan, MOB, NOW)).toEqual({ done: 2, target: 3 }); // the stretch, and the yoga on a day without one
-		expect(weekProgress(ev, plan, RUN, NOW)).toEqual({ done: 1, target: 3 });
-		expect(weekProgress(ev, plan, FLOOR, NOW)).toEqual({ done: 2, target: 3 });
-		expect(staleness(ev, plan, NOW).map((s) => [s.cycle, s.daysSince === null ? null : Math.round(s.daysSince)])).toEqual([
+		expect(weekProgress(ev, plan, LIFT, NOW, TZ)).toEqual({ done: 2, target: 3 });
+		expect(weekProgress(ev, plan, MOB, NOW, TZ)).toEqual({ done: 2, target: 3 }); // the stretch, and the yoga on a day without one
+		expect(weekProgress(ev, plan, RUN, NOW, TZ)).toEqual({ done: 1, target: 3 });
+		expect(weekProgress(ev, plan, FLOOR, NOW, TZ)).toEqual({ done: 2, target: 3 });
+		expect(staleness(ev, plan, NOW, TZ).map((s) => [s.cycle, s.daysSince === null ? null : Math.round(s.daysSince)])).toEqual([
 			['lift', 1], ['mob', 2], ['run', 2], ['floor', 1]
 		]);
-		expect(staleness([], plan, NOW).every((s) => s.daysSince === null)).toBe(true);
+		expect(staleness([], plan, NOW, TZ).every((s) => s.daysSince === null)).toBe(true);
 	});
 	it('counts a floor session and a lift as one week — the two pool, and each keeps its own pointer', () => {
 		const ev = [...ledger('Goblet Squat', [{ daysAgo: 6, sets: [[35, 10]] }]), ...did('f', 'bw1', 'bodyweight', 1)];
-		expect(weekProgress(ev, plan, LIFT, NOW)).toEqual({ done: 2, target: 3 });
-		expect(weekProgress(ev, plan, FLOOR, NOW)).toEqual({ done: 2, target: 3 });
+		expect(weekProgress(ev, plan, LIFT, NOW, TZ)).toEqual({ done: 2, target: 3 });
+		expect(weekProgress(ev, plan, FLOOR, NOW, TZ)).toEqual({ done: 2, target: 3 });
 		expect(nextInCycle(ev, plan, LIFT)).toBe('B');
-		expect(staleness(ev, plan, NOW).map((s) => [s.cycle, s.daysSince === null ? null : Math.round(s.daysSince)])).toEqual([
+		expect(staleness(ev, plan, NOW, TZ).map((s) => [s.cycle, s.daysSince === null ? null : Math.round(s.daysSince)])).toEqual([
 			['lift', 1], ['mob', null], ['run', null], ['floor', 1]
 		]);
 	});
@@ -213,8 +215,8 @@ describe('the week — one programme, the blocks that are on, and when it change
 			...raw('GoalSet', { practice: 'lift', at: at(2), sessions: 4 })
 		];
 		expect(weekChanges(ev)).toEqual([
-			{ at: at(2), dateLabel: expect.any(String), blocks: [{ block: 'run', on: false }], goals: [{ practice: 'lift', sessions: 4 }] },
-			{ at: at(9), dateLabel: expect.any(String), programme: 'ab-fullbody-v1', blocks: [{ block: 'yoga', on: true }, { block: 'mob', on: true }, { block: 'run', on: true }], goals: [] }
+			{ at: at(2), blocks: [{ block: 'run', on: false }], goals: [{ practice: 'lift', sessions: 4 }] },
+			{ at: at(9), programme: 'ab-fullbody-v1', blocks: [{ block: 'yoga', on: true }, { block: 'mob', on: true }, { block: 'run', on: true }], goals: [] }
 		]);
 	});
 	it('reads the rest between sets as the last one set, or nothing', () => {
@@ -241,7 +243,7 @@ describe('queue — one candidate per cycle, ranked', () => {
 	];
 	const busy = [...ledger('Goblet Squat', [{ daysAgo: 1, sets: [[35, 10]] }, { daysAgo: 2, sets: [[35, 10]], day: 'B', session: 'b' }, { daysAgo: 3, sets: [[35, 10]], session: 'c' }])];
 	it('offers every cycle once and says why in one line', () => {
-		const q = queue([], plan, NOW);
+		const q = queue([], plan, NOW, TZ);
 		expect(q.map((c) => c.cycle)).toEqual(['mob', 'lift', 'run', 'floor']);
 		expect(q.map((c) => c.workout.routine)).toEqual(['S', 'A', 'run', 'bw1']);
 		expect(q.map((c) => c.discipline)).toEqual(['mobility', 'lift', 'run', 'bodyweight']);
@@ -257,40 +259,40 @@ describe('queue — one candidate per cycle, ranked', () => {
 			...ledger('Chest Press', [{ daysAgo: 0, sets: [[45, 10]], day: 'B', session: 'b' }]),
 			...raw('RunLogged', { minutes: 30, at: new Date(NOW - 3 * DAY).toISOString() })
 		];
-		expect(queue(ev, plan, NOW).map((c) => c.cycle)).toEqual(['mob', 'run', 'lift', 'floor']);
-		expect(queue(even, plan, NOW).map((c) => c.cycle)).toEqual(['run', 'mob', 'lift', 'floor']);
+		expect(queue(ev, plan, NOW, TZ).map((c) => c.cycle)).toEqual(['mob', 'run', 'lift', 'floor']);
+		expect(queue(even, plan, NOW, TZ).map((c) => c.cycle)).toEqual(['run', 'mob', 'lift', 'floor']);
 	});
 	it('keeps a floor with no share in the deck, last — never above anything owed — and lets it pay the same week', () => {
-		const q = queue(busy, plan, NOW);
+		const q = queue(busy, plan, NOW, TZ);
 		expect(q.map((c) => c.cycle)).toEqual(['mob', 'run', 'lift', 'floor']);
 		expect(q[3]).toMatchObject({ due: false, week: 'lift', turn: false });
 		const paid = [...ledger('Goblet Squat', [{ daysAgo: 6, sets: [[35, 10]] }]), ...did('f1', 'bw1', 'bodyweight', 1), ...did('f2', 'bw1', 'bodyweight', 3)];
-		const lift = queue(paid, plan, NOW).find((c) => c.cycle === 'lift')!;
+		const lift = queue(paid, plan, NOW, TZ).find((c) => c.cycle === 'lift')!;
 		expect(lift).toMatchObject({ workout: { routine: 'B' }, due: false, why: '1 day since Push & Squat' });
-		expect(queue(paid, plan, NOW).map((c) => c.cycle)).toEqual(['mob', 'run', 'lift', 'floor']);
+		expect(queue(paid, plan, NOW, TZ).map((c) => c.cycle)).toEqual(['mob', 'run', 'lift', 'floor']);
 	});
 	it('says what the rule is about to move, in the grammar Today already speaks', () => {
 		const back = [
 			...ledger('Chest Press', [{ daysAgo: 4, sets: [[45, 12], [45, 12], [45, 10]], day: 'B', session: 'b' }]),
 			...ledger('Goblet Squat', [{ daysAgo: 2, sets: [[35, 10]], session: 'a' }])
 		];
-		const lift = queue(back, plan, NOW).find((c) => c.cycle === 'lift')!;
+		const lift = queue(back, plan, NOW, TZ).find((c) => c.cycle === 'lift')!;
 		expect(lift.workout.routine).toBe('B');
 		expect(lift.why).toBe('2 days since Squat & Shove · sets 1–2 go up on the Chest Press');
 		const gone = [
 			...ledger('Chest Press', [{ daysAgo: 16, sets: [[55, 10], [55, 10], [55, 10]], day: 'B', session: 'b' }]),
 			...ledger('Goblet Squat', [{ daysAgo: 2, sets: [[35, 10]], session: 'a' }])
 		];
-		expect(queue(gone, plan, NOW).find((c) => c.cycle === 'lift')!.why).toBe('2 days since Squat & Shove · Chest Press comes back a size');
+		expect(queue(gone, plan, NOW, TZ).find((c) => c.cycle === 'lift')!.why).toBe('2 days since Squat & Shove · Chest Press comes back a size');
 		const warn = [
 			...ledger('Chest Press', [{ daysAgo: 12, sets: [[45, 10], [45, 10], [45, 10]], day: 'B', session: 'b' }]),
 			...ledger('Goblet Squat', [{ daysAgo: 1, sets: [[35, 10], [35, 10], [35, 10]], session: 'a' }])
 		];
-		expect(queue(warn, plan, NOW).find((c) => c.cycle === 'lift')!.why).toBe('Re-entry haircut in 2 days · 1 day since Squat & Shove');
+		expect(queue(warn, plan, NOW, TZ).find((c) => c.cycle === 'lift')!.why).toBe('Re-entry haircut in 2 days · 1 day since Squat & Shove');
 		const today = ledger('Goblet Squat', [{ daysAgo: 0, sets: [[35, 10]] }]);
-		expect(queue(today, plan, NOW).find((c) => c.cycle === 'lift')!.why).toBe('Squat & Shove today');
+		expect(queue(today, plan, NOW, TZ).find((c) => c.cycle === 'lift')!.why).toBe('Squat & Shove today');
 		const elsewhere = did('o', 'X', 'mobility', 2, 'other');
-		expect(queue(elsewhere, plan, NOW).find((c) => c.cycle === 'mob')!.why).toBe('2 days since Stretch');
+		expect(queue(elsewhere, plan, NOW, TZ).find((c) => c.cycle === 'mob')!.why).toBe('2 days since Stretch');
 	});
 	it('deals a cycle’s class as its turn and the next routine behind it, never above it', () => {
 		const yoga: Plan = {
@@ -299,12 +301,12 @@ describe('queue — one candidate per cycle, ranked', () => {
 			routineInfo: { ...plan.routineInfo, Y: { title: 'Home flow', discipline: 'yoga' }, studio: { title: 'Yoga class', discipline: 'yoga' } },
 			routines: { ...plan.routines, Y: [stretch] }
 		};
-		const q = queue([], yoga, NOW);
+		const q = queue([], yoga, NOW, TZ);
 		expect(q.map((c) => [c.workout.routine, c.turn, c.due, c.week])).toEqual([['studio', true, true, 'yoga'], ['Y', false, true, 'yoga']]);
 		expect(q[0]).toMatchObject({ title: 'Yoga class', minutes: 60, why: 'First session' });
 		const once = did('c', 'studio', 'yoga', 1);
-		expect(weekProgress(once, yoga, yoga.cycles[0], NOW)).toEqual({ done: 1, target: 2 });
-		expect(queue(once, yoga, NOW)[0]).toMatchObject({ workout: { routine: 'studio' }, why: '1 day since Yoga class' });
+		expect(weekProgress(once, yoga, yoga.cycles[0], NOW, TZ)).toEqual({ done: 1, target: 2 });
+		expect(queue(once, yoga, NOW, TZ)[0]).toMatchObject({ workout: { routine: 'studio' }, why: '1 day since Yoga class' });
 		expect(nextInCycle(once, yoga, yoga.cycles[0])).toBe('Y'); // a class never turns the cycle
 	});
 	it('turns a cycle through a class it lists like any routine — a run, then boxing, then a run', () => {
@@ -316,11 +318,11 @@ describe('queue — one candidate per cycle, ranked', () => {
 		const [cycle] = cardio.cycles;
 		expect(nextInCycle([], cardio, cycle)).toBe('run');
 		const ran = did('r', 'run', 'run', 3);
-		expect(queue(ran, cardio, NOW)[0]).toMatchObject({ workout: { routine: 'boxing' }, title: 'Boxing class', discipline: 'box', minutes: 60, due: true });
+		expect(queue(ran, cardio, NOW, TZ)[0]).toMatchObject({ workout: { routine: 'boxing' }, title: 'Boxing class', discipline: 'box', minutes: 60, due: true });
 		const both = [...ran, ...did('x', 'boxing', 'box', 1)];
 		expect(nextInCycle(both, cardio, cycle)).toBe('run');
-		expect(weekProgress(both, cardio, cycle, NOW)).toEqual({ done: 2, target: 2 });
-		expect(dealByGroup(queue(both, cardio, NOW), cardio)[0]).toMatchObject({ week: 'run', keys: ['run', 'boxing'] });
+		expect(weekProgress(both, cardio, cycle, NOW, TZ)).toEqual({ done: 2, target: 2 });
+		expect(dealByGroup(queue(both, cardio, NOW, TZ), cardio)[0]).toMatchObject({ week: 'run', keys: ['run', 'boxing'] });
 	});
 	it('counts a day with yoga as that day’s stretch — once a day, never on top of a stretch, never the other way', () => {
 		const week: Plan = {
@@ -331,19 +333,19 @@ describe('queue — one candidate per cycle, ranked', () => {
 		};
 		const [yoga, mob] = week.cycles;
 		const five = [2, 3, 4, 5, 6].flatMap((d) => did(`s${d}`, 'S', 'mobility', d));
-		expect(weekProgress(five, week, mob, NOW)).toEqual({ done: 5, target: 6 });
+		expect(weekProgress(five, week, mob, NOW, TZ)).toEqual({ done: 5, target: 6 });
 		const all = [...five, ...did('y1', 'Y', 'yoga', 1)];
-		expect(weekProgress(all, week, mob, NOW)).toEqual({ done: 6, target: 6 });
-		expect(weekTally(all, week, NOW)).toEqual({ done: 6, asked: 6, gaps: [] }); // six sessions done, one stretch saved
-		expect(weekProgress([...all, ...did('y1b', 'Y', 'yoga', 1)], week, mob, NOW).done).toBe(6);
-		expect(weekProgress([...five, ...did('y2', 'Y', 'yoga', 2)], week, mob, NOW).done).toBe(5); // that day already had its stretch
-		expect(weekProgress([...all, ...did('y8', 'Y', 'yoga', 8)], week, mob, NOW).done).toBe(6);
-		expect(weekProgress(five, week, yoga, NOW)).toEqual({ done: 0, target: 1 }); // a stretch is not yoga
-		const dealt = queue(all, week, NOW).find((c) => c.cycle === 'mob')!;
+		expect(weekProgress(all, week, mob, NOW, TZ)).toEqual({ done: 6, target: 6 });
+		expect(weekTally(all, week, NOW, TZ)).toEqual({ done: 6, asked: 6, gaps: [] }); // six sessions done, one stretch saved
+		expect(weekProgress([...all, ...did('y1b', 'Y', 'yoga', 1)], week, mob, NOW, TZ).done).toBe(6);
+		expect(weekProgress([...five, ...did('y2', 'Y', 'yoga', 2)], week, mob, NOW, TZ).done).toBe(5); // that day already had its stretch
+		expect(weekProgress([...all, ...did('y8', 'Y', 'yoga', 8)], week, mob, NOW, TZ).done).toBe(6);
+		expect(weekProgress(five, week, yoga, NOW, TZ)).toEqual({ done: 0, target: 1 }); // a stretch is not yoga
+		const dealt = queue(all, week, NOW, TZ).find((c) => c.cycle === 'mob')!;
 		expect(dealt).toMatchObject({ due: false, why: '1 day since Yoga class' });
 		expect(nextInCycle(all, week, mob)).toBe('S');
 		// a target already met by stretches alone asks what it always did
-		expect(weekTally(all, { ...week, cycles: [yoga, { ...mob, target: 2 }] }, NOW)).toEqual({ done: 6, asked: 3, gaps: [] });
+		expect(weekTally(all, { ...week, cycles: [yoga, { ...mob, target: 2 }] }, NOW, TZ)).toEqual({ done: 6, asked: 3, gaps: [] });
 	});
 	it('tucks an occasional thing away until it is done, and again eight weeks after', () => {
 		const week: Plan = {
@@ -356,7 +358,7 @@ describe('queue — one candidate per cycle, ranked', () => {
 		expect(climbed(RECENT_DAYS - 1)).toEqual(['sculpt']);
 		expect(climbed(RECENT_DAYS + 1)).toEqual(['climb', 'sculpt']);
 		expect(tuckedAway(did('c', 'climb', 'bodyweight', 1).filter((e) => e.type !== 'SessionFinished'), week, NOW)).toEqual(['climb', 'sculpt']); // opened is not done
-		const deck = queue([], week, NOW);
+		const deck = queue([], week, NOW, TZ);
 		const keys = (tucked: string[]) => dealByGroup(deck, week, tucked).flatMap((r) => r.keys);
 		expect(keys([])).toEqual(expect.arrayContaining(['climb', 'sculpt']));
 		expect(keys(['climb', 'sculpt'])).not.toContain('climb');
@@ -364,7 +366,7 @@ describe('queue — one candidate per cycle, ranked', () => {
 	});
 	it('lays the deal out by practice — the gym and the floor one row, headed by the best candidate, in the deal’s order, what is off last', () => {
 		const week = { ...plan, cycles: plan.cycles.filter((c) => c.id !== 'mob') };
-		const deck = queue(even, week, NOW);
+		const deck = queue(even, week, NOW, TZ);
 		const rows = dealByGroup(deck, week);
 		// one row per week paid, each headed by the first candidate the deal has for it, in the deal's own order
 		const firsts = deck.filter((c, k) => deck.findIndex((x) => x.week === c.week) === k);
@@ -375,16 +377,16 @@ describe('queue — one candidate per cycle, ranked', () => {
 		expect(rows.at(-1)!.head).toBeUndefined();
 	});
 	it('tallies the week: every session in seven days against what the on cycles ask, and who is behind', () => {
-		expect(weekTally([], plan, NOW)).toEqual({ done: 0, asked: 9, gaps: ['lift', 'stretch', 'run'] });
-		expect(weekTally(even, plan, NOW)).toEqual({ done: 6, asked: 9, gaps: ['lift', 'stretch', 'run'] });
-		expect(weekTally(busy, plan, NOW)).toEqual({ done: 3, asked: 9, gaps: ['stretch', 'run'] });
+		expect(weekTally([], plan, NOW, TZ)).toEqual({ done: 0, asked: 9, gaps: ['lift', 'stretch', 'run'] });
+		expect(weekTally(even, plan, NOW, TZ)).toEqual({ done: 6, asked: 9, gaps: ['lift', 'stretch', 'run'] });
+		expect(weekTally(busy, plan, NOW, TZ)).toEqual({ done: 3, asked: 9, gaps: ['stretch', 'run'] });
 		const paid = [...busy, ...did('f', 'bw1', 'bodyweight', 8)];
-		expect(weekTally(paid, plan, NOW).done).toBe(3); // eight days ago is last week
+		expect(weekTally(paid, plan, NOW, TZ).done).toBe(3); // eight days ago is last week
 	});
 });
 
 describe('monthGrid', () => {
-	const flat = (ev: LedgerEvent[]) => monthGrid(ev, NOW).weeks.flat();
+	const flat = (ev: LedgerEvent[]) => monthGrid(ev, NOW, TZ).weeks.flat();
 
 	it('says what each session on a day was, in the order they happened', () => {
 		const at = new Date(NOW - 2 * DAY).toISOString();
@@ -402,21 +404,21 @@ describe('monthGrid', () => {
 			...ledger('Goblet Squat', [{ daysAgo: 2, sets: [[35, 10]] }, { daysAgo: 20, sets: [[35, 10]], session: 'old' }]),
 			...raw('RunLogged', { minutes: 30, at: new Date(NOW - 5 * DAY).toISOString() })
 		];
-		const grid = monthGrid(ev, NOW);
+		const grid = monthGrid(ev, NOW, TZ);
 		expect(grid.weekdays.join('')).toBe('MTWTFSS');
 		expect(grid.weeks).toHaveLength(5);
 		expect(grid.weeks.every((w) => w.length === 7)).toBe(true);
 		const cells = grid.weeks.flat();
 		expect(cells).toHaveLength(35);
-		expect(cells[34]).toMatchObject({ today: true, date: new Date(NOW).getDate() });
+		expect(cells[34]).toMatchObject({ today: true, date: 23 });
 		expect(cells.filter((c) => c.today)).toHaveLength(1);
 		expect(cells.every((c) => !c.future)).toBe(true);
 		expect(cells[32].did).toEqual(['lift']);
 		expect(cells[29].did).toEqual(['run']);
 		expect(cells.filter((c) => c.did.includes('lift'))).toHaveLength(2);
-		const strip = weekStrip(ev, NOW);
+		const strip = weekStrip(ev, NOW, TZ);
 		expect(strip).toHaveLength(7);
-		expect(strip[6]).toMatchObject({ today: true, date: new Date(NOW).getDate() });
+		expect(strip[6]).toMatchObject({ today: true, date: 23 });
 		expect(strip.map((c) => c.did)).toEqual([[], ['run'], [], [], ['lift'], [], []]);
 		expect(strip).toEqual(cells.slice(28));
 		expect(cells[14].did).toEqual(['lift']);
@@ -426,7 +428,7 @@ describe('monthGrid', () => {
 
 	it('greys the rest of this week, and only this week', () => {
 		const mid = Date.parse('2026-08-19T18:00:00Z'); // a Wednesday
-		const cells = monthGrid([], mid).weeks.flat();
+		const cells = monthGrid([], mid, TZ).weeks.flat();
 		expect(cells.filter((c) => c.future)).toHaveLength(4); // Thu → Sun
 		expect(cells[30]).toMatchObject({ today: true, future: false });
 	});
@@ -446,8 +448,8 @@ describe('runs as sessions', () => {
 		expect(s.finished).toBe(true);
 		expect(s.rows).toEqual([]);
 		expect(s.entries).toBe(1);
-		expect(weekProgress(ev, plan, RUN, NOW).done).toBe(1);
-		expect(weekProgress([...ev, ...raw('RunRemoved', { run: at, at })], plan, RUN, NOW).done).toBe(0);
+		expect(weekProgress(ev, plan, RUN, NOW, TZ).done).toBe(1);
+		expect(weekProgress([...ev, ...raw('RunRemoved', { run: at, at })], plan, RUN, NOW, TZ).done).toBe(0);
 	});
 	it('keeps runs out of the lift rotation', () => {
 		const ev = [...ledger('Goblet Squat', [{ daysAgo: 4, sets: [[35, 10]] }]), ...raw('RunLogged', { minutes: 30, at })];
@@ -504,10 +506,10 @@ describe('roundsFor — a circuit’s level, from its last finished session', ()
 		expect(roundsFor(circuit('c1', 0, 3, [20, 20, 20], false), card, 'C')).toBe(3);
 	});
 	it('is what the deal offers: the rounds on the workout and the level in the line', () => {
-		const c = queue(circuit('c1', 3, 3, [20, 20, 20]), card, NOW).find((x) => x.cycle === 'floor')!;
+		const c = queue(circuit('c1', 3, 3, [20, 20, 20]), card, NOW, TZ).find((x) => x.cycle === 'floor')!;
 		expect(c.workout).toEqual({ routine: 'C', rounds: 5 });
 		expect(c.why).toBe('Level II · 5 rounds · 3 days since Card');
-		expect(queue([], card, NOW).find((x) => x.cycle === 'lift')!.workout).toEqual({ routine: 'A' });
+		expect(queue([], card, NOW, TZ).find((x) => x.cycle === 'lift')!.workout).toEqual({ routine: 'A' });
 	});
 });
 
@@ -526,8 +528,8 @@ describe('the split — strength at the gym and on the floor, one week between t
 		const ev = [...gym('g', 1), ...floor('f', 2)];
 		expect(poolOf(two, floorC).map((c) => c.id)).toEqual(['lift', 'floor']);
 		expect(poolOf(two, two.cycles[1]).map((c) => c.id)).toEqual(['mob']);
-		expect(weekProgress(ev, two, gymC, NOW)).toEqual({ done: 2, target: 3 });
-		expect(weekProgress(ev, two, floorC, NOW)).toEqual({ done: 2, target: 3 });
+		expect(weekProgress(ev, two, gymC, NOW, TZ)).toEqual({ done: 2, target: 3 });
+		expect(weekProgress(ev, two, floorC, NOW, TZ)).toEqual({ done: 2, target: 3 });
 	});
 	it('gives the turn to whichever is furthest behind its own share, and a tie to the one done longer ago', () => {
 		expect(turn([])).toBe('lift');
@@ -543,14 +545,55 @@ describe('the split — strength at the gym and on the floor, one week between t
 		expect(turn([...floor('f1', 1), ...floor('f2', 2), ...floor('f3', 3)], split(0, 3))).toBe('floor');
 	});
 	it('ranks only the turn as owed; the other way to pay the week is dealt last, still due', () => {
-		const q = queue(gym('g1', 1), two, NOW);
+		const q = queue(gym('g1', 1), two, NOW, TZ);
 		expect(q.map((c) => c.cycle)).toEqual(['mob', 'run', 'floor', 'lift']);
 		expect(q[2]).toMatchObject({ title: 'Push & Squat', due: true, week: 'lift', turn: true, why: '1 day since Squat & Shove' });
 		expect(q[3]).toMatchObject({ due: true, week: 'lift', turn: false });
-		expect(queue([], split(0, 3), NOW).map((c) => c.cycle).slice(-1)).toEqual(['lift']);
+		expect(queue([], split(0, 3), NOW, TZ).map((c) => c.cycle).slice(-1)).toEqual(['lift']);
 	});
 	it('says strength is behind once, however it splits', () => {
-		expect(weekTally([], two, NOW)).toEqual({ done: 0, asked: 9, gaps: ['lift', 'stretch', 'run'] });
-		expect(weekTally([], split(0, 3), NOW).gaps).toEqual(['stretch', 'run', 'lift']);
+		expect(weekTally([], two, NOW, TZ)).toEqual({ done: 0, asked: 9, gaps: ['lift', 'stretch', 'run'] });
+		expect(weekTally([], split(0, 3), NOW, TZ).gaps).toEqual(['stretch', 'run', 'lift']);
+	});
+});
+
+describe('a day is the day where the person is, not where the code runs', () => {
+	const on = (session: string, routine: string, discipline: Discipline, at: string): LedgerEvent[] => [
+		{ type: 'SessionStarted', data: { session, plan: 'p', discipline, routine, at, mode: 'live' } },
+		{ type: 'SessionFinished', data: { session, at } }
+	];
+	// Friday in New York: yoga at 6 pm, a stretch at 9 pm — which is already Saturday in UTC
+	const ev = [...on('y', 'Y', 'yoga', '2026-08-21T22:00:00Z'), ...on('s', 'S', 'mobility', '2026-08-22T01:00:00Z')];
+
+	it('puts an evening session on its own day', () => {
+		const days = (tz: string) => weekStrip(ev, NOW, tz).filter((c) => c.did.length).map((c) => [c.label, c.did]);
+		expect(days(TZ)).toEqual([['Fri, Aug 21', ['yoga', 'mobility']]]);
+		expect(days('UTC')).toEqual([['Fri, Aug 21', ['yoga']], ['Sat, Aug 22', ['mobility']]]);
+	});
+	it('does not pay a second stretch with yoga on a day that had one', () => {
+		const mob = plan.cycles.find((c) => c.id === 'mob')!;
+		expect(weekProgress(ev, plan, mob, NOW, TZ).done).toBe(1);
+		expect(weekProgress(ev, plan, mob, NOW, 'UTC').done).toBe(2);
+	});
+	it('counts days, not hours, across a clock change', () => {
+		const strip = weekStrip([], Date.parse('2026-11-03T04:30:00Z'), TZ); // Monday 11:30 pm, the day after the clocks went back
+		expect(strip.map((c) => c.date)).toEqual([27, 28, 29, 30, 31, 1, 2]);
+		expect(strip[6].today).toBe(true);
+	});
+});
+
+describe('the plan the week runs on', () => {
+	const at = new Date(NOW).toISOString();
+	it('is the programme chosen, else the first shipped — with what this person set', () => {
+		expect(currentPlan([]).id).toBe(DEFAULT_PROGRAMMES[0].id);
+		expect(currentPlan([{ type: 'ProgrammeSelected', data: { programme: 'gone', at } }]).id).toBe(DEFAULT_PROGRAMMES[0].id);
+		const ev: LedgerEvent[] = [
+			{ type: 'ProgrammeSelected', data: { programme: DEFAULT_PROGRAMMES[1].id, at } },
+			{ type: 'BlockToggled', data: { block: 'yoga', on: false, at } },
+			{ type: 'RestSet', data: { seconds: 120, at } }
+		];
+		expect(currentPlan(ev)).toMatchObject({ id: DEFAULT_PROGRAMMES[1].id, rest: 120 });
+		expect(currentPlan(ev).cycles.map((c) => c.id)).not.toContain('yoga');
+		expect(currentPlan(ev)).toEqual(planFor(ev, DEFAULT_PROGRAMMES[1]));
 	});
 });

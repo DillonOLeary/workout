@@ -1,11 +1,12 @@
 # The domain — six rules, what shows, and the boundary they read through
 
-Everything under `src/lib/domain/` is pure ([projections.ts](projections.ts) is the read model — sessions, entries, the switches, the calendar — and [week.ts](week.ts) the rules over it): no I/O, `now` is always an argument, and
-the only input is the event stream read through the upcaster. A screen never
+Everything under `src/lib/domain/` is pure ([projections.ts](projections.ts) is the read model — sessions, entries, the switches, the calendar — and [week.ts](week.ts) the rules over it): no I/O, `now` is always an argument — and so is the zone `tz` wherever a rule
+or a phrase needs a calendar day ([day.ts](day.ts)) — and the only other input is
+the event stream read through the upcaster. A screen never
 re-derives a rule; it calls the function named here. [WALKTHROUGH.md](../../../WALKTHROUGH.md)
 §2 is the long version; this page is the contract the v3 UI rebuild was held to.
 
-## owed — `weekProgress(events, plan, cycle, now)` in [week.ts](week.ts)
+## owed — `weekProgress(events, plan, cycle, now, tz)` in [week.ts](week.ts)
 
 A practice owes what its weekly target says minus what the trailing seven days
 hold. The count is by **discipline**, not by plan or routine (`countedBy`): yoga
@@ -16,12 +17,12 @@ runs (`composePlan` in [plan.ts](plan.ts)), so "3 a week" is whatever the person
 last asked for. Seven days trailing, not a calendar week, so the strip
 under Today and the sentence in the Ledger always agree. A class — a routine the
 plan names but never writes, the yoga class at a studio — counts the same way,
-by the discipline it was stamped with. One session can pay two weeks: a local
-day with yoga and no stretch counts as that day's **stretch** too (once a day,
+by the discipline it was stamped with. One session can pay two weeks: a day (in
+`tz`) with yoga and no stretch counts as that day's **stretch** too (once a day,
 never the other way). The week's tally still counts it as one session, and takes
 the saved stretch off what is asked.
 
-## deal — `queue(events, plan, now)` in [week.ts](week.ts)
+## deal — `queue(events, plan, now, tz)` in [week.ts](week.ts)
 
 One candidate per cycle of the composed plan, ranked by a single number whose
 bands cannot touch: **owed** (a target above zero) beats everything; then the
@@ -100,6 +101,6 @@ count says zero. That file is the one that must never be simplified.
 [snapshot.test.ts](snapshot.test.ts) builds a full stream in every stored shape the
 upcaster reads — retired names, rows without a mode or a discipline, a load of 0,
 a plan chosen, a snapshot of preferences — folds it through every projection above
-at a fixed `now`, and compares the JSON to the committed
+at a fixed `now` and zone, on a machine set to another, and compares the JSON to the committed
 [`__snapshots__/`](__snapshots__/). A change to any rule fails it. When the change
 is meant, `pnpm test -- -u` rewrites the file and the diff is the review.

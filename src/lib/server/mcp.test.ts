@@ -11,7 +11,7 @@ const EVENTS = [
 	{ type: 'EntryLogged', data: { session: 's1', item: 'Back Squat', index: 2, at, measure: { of: 'load', load: 60, reps: 7 } } },
 	{ type: 'SessionFinished', data: { session: 's1', at } }
 ] as LedgerEvent[];
-const ctx = { events: async () => EVENTS, now: NOW };
+const ctx = { events: async () => EVENTS, now: NOW, tz: 'America/New_York' };
 const call = (name: string, args: Record<string, unknown> = {}) => handleRpc({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }, ctx);
 const payload = (r: Awaited<ReturnType<typeof call>>) => JSON.parse((r as { result: { content: { text: string }[] } }).result.content[0].text);
 
@@ -36,11 +36,30 @@ describe('the MCP handshake', () => {
 describe('the tools', () => {
 	it('recent_sessions folds the stream the Ledger folds', async () => {
 		const [s] = payload(await call('recent_sessions'));
-		expect(s).toMatchObject({ discipline: 'lift', finished: true, exercises: [{ name: 'Back Squat', sets: [{ load: 60, reps: 8 }, { load: 60, reps: 7 }] }] });
+		expect(s).toMatchObject({ discipline: 'lift', finished: true, exercises: [{ name: 'Back Squat', logged: '60 lb · 8 · 7', unit: 'lb', sets: [{ load: 60, reps: 8 }, { load: 60, reps: 7 }] }] });
 	});
 	it('exercise_history finds a name whatever its case, and lists the names when it cannot', async () => {
 		expect(payload(await call('exercise_history', { exercise: 'back squat' }))).toMatchObject({ exercise: 'Back Squat', sessions: [{ sets: [{ reps: 8 }, { reps: 7 }] }] });
 		expect(payload(await call('exercise_history', { exercise: 'Deadlift' }))).toEqual({ exercises: ['Back Squat'], note: 'No history for "Deadlift".' });
+	});
+	it('says what a load counts, and gives a hold no unit', async () => {
+		const start = EVENTS[0];
+		const events = [start,
+			{ type: 'EntryLogged', data: { session: 's1', item: 'Romanian Deadlift', index: 1, at, measure: { of: 'load', load: 40, reps: 12 } } },
+			{ type: 'EntryLogged', data: { session: 's1', item: 'Long-Lever Plank', index: 1, at, measure: { of: 'hold', seconds: 20, target: 20 } } }
+		] as LedgerEvent[];
+		const r = await handleRpc({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'recent_sessions' } }, { ...ctx, events: async () => events });
+		const [rdl, plank] = payload(r)[0].exercises;
+		expect(rdl).toMatchObject({ logged: '40 lb each hand · 12', unit: 'lb each hand' });
+		expect(plank).toEqual({ name: 'Long-Lever Plank', logged: '20s', sets: [{ of: 'hold', seconds: 20, target: 20 }] });
+	});
+	it('dates a session by the day it was at home, not in UTC', async () => {
+		const late = EVENTS.map((e) => ({ ...e, data: { ...e.data, at: '2026-08-22T01:00:00.000Z' } })) as LedgerEvent[];
+		const ask = async (name: string, tz: string) =>
+			payload(await handleRpc({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: { exercise: 'Back Squat' } } }, { events: async () => late, now: NOW, tz }));
+		expect((await ask('recent_sessions', 'America/New_York'))[0].date).toBe('Fri, Aug 21');
+		expect((await ask('exercise_history', 'America/New_York')).sessions[0].date).toBe('Fri, Aug 21');
+		expect((await ask('recent_sessions', 'UTC'))[0].date).toBe('Sat, Aug 22');
 	});
 	it('this_week counts the week against the plan', async () => {
 		const w = payload(await call('this_week'));

@@ -29,7 +29,8 @@ pnpm dev
 ```
 
 Needs `.env.local` (git-ignored): `DB` (a Postgres connection string) and
-`LEDGER_PEPPER` (any random secret — it signs the cookies). Dev against a local
+`LEDGER_PEPPER` (any random secret — it signs the cookies). Optional: `HOME_TZ`,
+the zone the MCP endpoint dates sessions in (`America/New_York` unless set). Dev against a local
 Postgres, never production: create a database, point `DB` at it as
 `postgres://user:password@localhost:5432/ledger` (wrangler's Hyperdrive emulation
 insists on a user and a password), and the first `pnpm dev` creates the

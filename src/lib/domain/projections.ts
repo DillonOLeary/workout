@@ -1,7 +1,9 @@
+import { addDays, dayOf, type Zone } from './day';
 import { entryKey, workoutOf, type EntryLogged, type LedgerEvent, type Workout } from './events';
 import { fmtDate, sessionSummary, spanLabel } from './labels';
 import { isSet, type Measure } from './measure';
-import { PRACTICES, allPracticesOn, goalOf, type Discipline, type Goal, type Goals, type PracticeId } from './plan';
+import { PRACTICES, allPracticesOn, composePlan, goalOf, type Discipline, type Goal, type Goals, type Plan, type PracticeId } from './plan';
+import { BLOCKS, DEFAULT_PROGRAMMES, FLOOR } from './plans';
 import type { History, HistoryEntry } from './progression';
 
 /** One row of a session: an item and its sets, each set the Measure the entry carried. */
@@ -21,7 +23,6 @@ export type SessionView = {
 	discipline: Discipline;
 	plan: string;
 	at: string;
-	dateLabel: string;
 	finished: boolean;
 	/** when it ended — what "48 min" on the Ledger measures for a lift */
 	finishedAt?: string;
@@ -61,7 +62,6 @@ function foldSessions(events: LedgerEvent[]): SessionView[] {
 					discipline: e.data.discipline,
 					plan: e.data.plan,
 					at: e.data.at,
-					dateLabel: fmtDate(e.data.at),
 					finished: false,
 					mode: e.data.mode,
 					rows: [],
@@ -177,10 +177,19 @@ export function restSeconds(events: LedgerEvent[]): number | null {
 	return null;
 }
 
+/** A programme as this person's week has it: composed with their practices, goals and rest. */
+export const planFor = (events: LedgerEvent[], programme: Plan): Plan =>
+	composePlan(programme, BLOCKS, FLOOR, practicesOn(events), goals(events), restSeconds(events));
+
+/** The plan the week runs on: the programme last chosen, or the first shipped when none was or it is no longer offered. */
+export function currentPlan(events: LedgerEvent[]): Plan {
+	const id = activeProgramme(events);
+	return planFor(events, DEFAULT_PROGRAMMES.find((p) => p.id === id) ?? DEFAULT_PROGRAMMES[0]);
+}
+
 /** One change to the week: a programme switch, practice switches and goals set at one moment. */
 export type WeekChange = {
 	at: string;
-	dateLabel: string;
 	programme?: string;
 	blocks: { block: PracticeId; on: boolean }[];
 	goals: ({ practice: PracticeId } & Goal)[];
@@ -192,7 +201,7 @@ export function weekChanges(events: LedgerEvent[]): WeekChange[] {
 		if (e.type !== 'ProgrammeSelected' && e.type !== 'BlockToggled' && e.type !== 'GoalSet') continue;
 		let c = out.find((x) => x.at === e.data.at);
 		if (!c) {
-			c = { at: e.data.at, dateLabel: fmtDate(e.data.at), blocks: [], goals: [] };
+			c = { at: e.data.at, blocks: [], goals: [] };
 			out.push(c);
 		}
 		if (e.type === 'ProgrammeSelected') c.programme = e.data.programme;
@@ -208,7 +217,7 @@ export function historyFor(events: LedgerEvent[], exercise: string, excludeSessi
 	for (const s of projectSessions(events)) {
 		if (s.id === excludeSession) continue;
 		const row = s.rows.find((r) => r.item === exercise);
-		if (row && row.sets.length) out.push({ sets: row.sets, dateLabel: s.dateLabel, at: s.at });
+		if (row && row.sets.length) out.push({ sets: row.sets, at: s.at });
 	}
 	return out;
 }
@@ -221,7 +230,7 @@ export function lastEntryFor(events: LedgerEvent[], exercise: string, excludeSes
 
 /** One day of the month grid. */
 export type DayCell = {
-	/** local yyyymmdd */
+	/** yyyymmdd, in the zone asked */
 	key: number;
 	/** day of the month — what the cell prints */
 	date: number;
@@ -245,37 +254,34 @@ export type MonthGrid = {
 /** Rows of the grid: this week and the four before it. */
 export const GRID_WEEKS = 5;
 
-/** Local calendar day as a sortable yyyymmdd number. */
-export const dayKey = (d: Date) => d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
-
-/** `days` consecutive local days from `first`, bucketed by local day; a cell lists its sessions in order, an unfinished one today included. */
-function dayCells(events: LedgerEvent[], first: Date, days: number, now: number): DayCell[] {
+/** `days` consecutive calendar days from `first` (a `dayOf` day), each session on the day it was in `tz`; a cell lists its sessions in order, an unfinished one today included. */
+function dayCells(events: LedgerEvent[], first: number, days: number, now: number, tz: Zone): DayCell[] {
 	const did = new Map<number, Discipline[]>();
 	for (const s of projectSessions(events).slice().reverse()) {
-		const key = dayKey(new Date(s.at));
-		did.set(key, [...(did.get(key) ?? []), s.discipline]);
+		const day = dayOf(s.at, tz);
+		did.set(day, [...(did.get(day) ?? []), s.discipline]);
 	}
-	const todayKey = dayKey(new Date(now));
+	const today = dayOf(now, tz);
 	return Array.from({ length: days }, (_, i) => {
-		const d = new Date(first.getFullYear(), first.getMonth(), first.getDate() + i);
-		const key = dayKey(d);
-		return { key, date: d.getDate(), label: fmtDate(d.toISOString()), did: did.get(key) ?? [], today: key === todayKey, future: key > todayKey };
+		const day = addDays(first, i);
+		const d = new Date(day);
+		const key = d.getUTCFullYear() * 10000 + (d.getUTCMonth() + 1) * 100 + d.getUTCDate();
+		return { key, date: d.getUTCDate(), label: fmtDate(day, 'UTC'), did: did.get(day) ?? [], today: day === today, future: day > today };
 	});
 }
 
 /** The last `weeks` weeks as a calendar, Monday first, today in the last row. */
-export function monthGrid(events: LedgerEvent[], now: number, weeks: number = GRID_WEEKS): MonthGrid {
-	const today = new Date(now);
+export function monthGrid(events: LedgerEvent[], now: number, tz: Zone, weeks: number = GRID_WEEKS): MonthGrid {
+	const today = dayOf(now, tz);
 	// the Monday that opens the window: this week's Monday, `weeks - 1` weeks back
-	const first = new Date(today.getFullYear(), today.getMonth(), today.getDate() - ((today.getDay() + 6) % 7) - (weeks - 1) * 7);
-	const cells = dayCells(events, first, weeks * 7, now);
+	const first = addDays(today, -((new Date(today).getUTCDay() + 6) % 7) - (weeks - 1) * 7);
+	const cells = dayCells(events, first, weeks * 7, now, tz);
 	const rows: DayCell[][] = [];
 	for (let w = 0; w < weeks; w++) rows.push(cells.slice(w * 7, w * 7 + 7));
-	return { weekdays: ['M', 'T', 'W', 'T', 'F', 'S', 'S'], weeks: rows, span: spanLabel(first.toISOString(), today.toISOString()) };
+	return { weekdays: ['M', 'T', 'W', 'T', 'F', 'S', 'S'], weeks: rows, span: spanLabel(first, today, 'UTC') };
 }
 
 /** The trailing seven days, today last — the strip Today glances at. */
-export function weekStrip(events: LedgerEvent[], now: number): DayCell[] {
-	const today = new Date(now);
-	return dayCells(events, new Date(today.getFullYear(), today.getMonth(), today.getDate() - 6), 7, now);
+export function weekStrip(events: LedgerEvent[], now: number, tz: Zone): DayCell[] {
+	return dayCells(events, addDays(dayOf(now, tz), -6), 7, now, tz);
 }
