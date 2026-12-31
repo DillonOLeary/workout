@@ -18,3 +18,17 @@ export const addDays = (day: number, n: number): number => day + n * DAY;
 
 /** Whole calendar days from one `dayOf` day to another. */
 export const daysBetween = (from: number, to: number): number => (to - from) / DAY;
+
+const clocks = new Map<Zone, Intl.DateTimeFormat>();
+/** How far `tz`'s clock is ahead of UTC at a moment, to the minute. */
+function offsetAt(t: number, tz: Zone): number {
+	let f = clocks.get(tz);
+	if (!f) clocks.set(tz, (f = new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', hour: 'numeric', minute: 'numeric' })));
+	const [h, m] = f.format(t).split(':').map(Number);
+	return dayOf(t, tz) + (h * 60 + m) * 60_000 - Math.floor(t / 60_000) * 60_000;
+}
+/** The moment a clock in `tz` reads so many minutes past midnight on a `dayOf` day — asked twice, because the first guess may sit across a clock change. */
+export function instantOf(day: number, minutes: number, tz: Zone): number {
+	const wall = day + minutes * 60_000;
+	return wall - offsetAt(wall - offsetAt(wall, tz), tz);
+}

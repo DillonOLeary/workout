@@ -786,7 +786,7 @@ src/routes/
 ├─ login/                          Sign in with a passkey · New here? Start a ledger with one — both run against /passkey
 ├─ passkey/+server.ts              POST JSON: both halves of a passkey ceremony (signin · signup · add), the one endpoint that is not a form action
 ├─ logout/+page.server.ts          POST signs out (CSRF-checked); a GET just redirects
-├─ mcp/+server.ts                 POST JSON-RPC: the MCP endpoint, read-only, a bearer token not the cookie (§3, the MCP endpoint)
+├─ mcp/+server.ts                 POST JSON-RPC: the MCP endpoint, reads and commands, a bearer token not the cookie (§3, the MCP endpoint)
 ├─ oauth/                          authorize (the Allow page) · token · register — the OAuth server /mcp signs in through
 ├─ .well-known/                    oauth-protected-resource · oauth-authorization-server — where an MCP client finds the above
 └─ (app)/                          layout GROUP — every page inside requires the cookie
@@ -870,7 +870,7 @@ Things to notice:
   plans, events, activePlanId, practicesOn, goals, rest, activeSession, latestSession }` once;
   every child page receives it as `data` and picks its plan with
   `data.plans.find((p) => p.id === data.activePlanId)`.
-- **Form actions are the only mutations** but one: `/passkey` (above). No API routes, no fetch handlers (the MCP endpoint below only reads) —
+- **Form actions are the only mutations** but one: `/passkey` (above). No API routes, no fetch handlers (the MCP endpoint below sends the same commands) —
   `<form method="POST" action="?/start">` works with JS disabled, and
   `use:enhance` upgrades it to a fetch that re-runs `load` and updates `data`
   in place. The kit's `Primary` and `Switch` take `type="submit"`, so a
@@ -885,11 +885,12 @@ Things to notice:
   `$app/state` (the runes-era module; `$app/stores` is the old one): the
   floor keeps its step in `?step=`, so a reload lands on the same set.
 
-### The MCP endpoint — the ledger, read by an assistant
+### The MCP endpoint — the ledger, read and written by an assistant
 
-`/mcp` lets an MCP client (Claude, added as a custom connector) read the
-ledger: [mcp.ts](src/lib/server/mcp.ts) answers JSON-RPC, and its tools are the
-same projections the screens fold, so nothing new learns the stream:
+`/mcp` lets an MCP client (Claude, added as a custom connector) use the
+ledger: [mcp.ts](src/lib/server/mcp.ts) answers JSON-RPC, and its reading tools
+([mcp-read.ts](src/lib/server/mcp-read.ts)) are the same projections the screens
+fold, so nothing new learns the stream:
 
 | tool | what it reads |
 |---|---|
@@ -902,8 +903,28 @@ The account id, the passkeys and the raw stream are left out on purpose. It spea
 HTTP transport in its plainest form: one POST, one JSON answer, no stream and
 no session, so it fits a Worker's one-connection-per-request rule unchanged.
 A tool's sets carry the Ledger's own line (`setsLine`) and a `unit`, because a
-bare 40 does not say "lb each hand". It writes nothing yet; a write tool would be a command through `tryCommand`,
-stamped at the edge like a form action.
+bare 40 does not say "lb each hand".
+
+The writing tools ([mcp-write.ts](src/lib/server/mcp-write.ts)) are commands
+through the same `tryCommand`, stamped by the same [stamp.ts](src/lib/server/stamp.ts)
+as the form actions, so the decider says no to an assistant exactly as it does to
+a button: `start_workout`, `log_sets`, `finish_workout`, `log_past_workout`,
+`correct_sets`, `remove_workout`, `change_settings`. Three things a form never
+had to think about:
+
+- **A call can arrive twice.** A set cannot be deleted, so every set carries its
+  number: the same one again is a no-op, a different one under that number is
+  refused. A past workout's id is a hash of the routine and when it began (and how
+  many sessions were removed before it, so one taken out can go back in).
+- **Nothing is filled in.** A lift without a weight, or seconds on a set of reps,
+  is refused with a sentence the model can act on; `as_planned` is the only way to
+  log sets nobody spelled out, and it has to be said.
+- **A `GoalSet` replaces the last one**, so `change_settings` carries over what
+  was not mentioned, and sends everything in one append: all of it or none.
+
+The floor does not re-read the stream while a session is walked (§4½), so a set
+logged here shows on an open phone only once it reloads. Whichever of the two logs a
+set first wins.
 
 A screen passes the domain its device's zone (`deviceZone` in
 [zone.ts](src/lib/zone.ts)). Here there is no device, and a Worker's clock is UTC,
@@ -918,9 +939,16 @@ the client id is its signed registration, the code and both tokens are signed
 blobs (HMAC with `LEDGER_PEPPER`), so there is no table and no migration. The
 flow: the client reads `/.well-known/oauth-protected-resource`, registers at
 `/oauth/register`, sends you to `/oauth/authorize` (login first if signed out,
-back after through `?next=`), you tap Allow, and it trades the code plus its
+back after through `?next=`), you pick what it may do, and it trades the code plus its
 PKCE verifier at `/oauth/token` for an hour's access token and a 90-day
-refresh token. The cost of no state is revocation: a token lives until it
+refresh token.
+Reading and writing are two scopes. The page offers **Read and change** or **Read
+only** (only the second to an app that asked for no more), and the choice is
+sealed into the code and both tokens; a refresh keeps it. A token from before
+there was writing says nothing about it, and reads. A connection that only reads
+is not shown the writing tools.
+
+The cost of no state is revocation: a token lives until it
 expires, and only rotating `LEDGER_PEPPER` ends them all (and signs every
 phone out). A code is not single-use either; five minutes and PKCE bound it.
 

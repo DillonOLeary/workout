@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { LedgerEvent } from '$lib/domain/events';
-import { handleRpc, TOOLS } from './mcp';
+import { handleRpc, type RpcContext } from './mcp';
+import { READ_TOOLS as TOOLS } from './mcp-read';
 
 const NOW = Date.parse('2026-08-23T18:00:00Z');
 const at = new Date(NOW - 86_400_000).toISOString();
@@ -11,7 +12,7 @@ const EVENTS = [
 	{ type: 'EntryLogged', data: { session: 's1', item: 'Back Squat', index: 2, at, measure: { of: 'load', load: 60, reps: 7 } } },
 	{ type: 'SessionFinished', data: { session: 's1', at } }
 ] as LedgerEvent[];
-const ctx = { events: async () => EVENTS, now: NOW, tz: 'America/New_York' };
+const ctx: RpcContext = { events: async () => EVENTS, execute: async () => 'not here', write: false, now: NOW, tz: 'America/New_York' };
 const call = (name: string, args: Record<string, unknown> = {}) => handleRpc({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }, ctx);
 const callOn = (events: LedgerEvent[], name: string, args: Record<string, unknown> = {}) =>
 	handleRpc({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }, { ...ctx, events: async () => events });
@@ -27,6 +28,12 @@ describe('the MCP handshake', () => {
 	it('gives a notification no answer, and an unknown method an error', async () => {
 		expect(await handleRpc({ jsonrpc: '2.0', method: 'notifications/initialized' }, ctx)).toBeNull();
 		expect(await handleRpc({ jsonrpc: '2.0', id: 3, method: 'resources/list' }, ctx)).toMatchObject({ error: { code: -32601 } });
+	});
+	it('lists only what this connection may do, and says so', async () => {
+		const names = async (write: boolean) => ((await handleRpc({ jsonrpc: '2.0', id: 4, method: 'tools/list' }, { ...ctx, write })) as { result: { tools: { name: string; annotations: object }[] } }).result.tools;
+		expect((await names(false)).every((t) => 'readOnlyHint' in t.annotations && t.annotations.readOnlyHint)).toBe(true);
+		expect((await names(true)).filter((t) => 'destructiveHint' in t.annotations && t.annotations.destructiveHint).map((t) => t.name)).toEqual(['remove_workout']);
+		expect(await call('log_sets', { exercise: 'Goblet Squat', sets: [{ set: 1, weight: 35, reps: 8 }] })).toMatchObject({ result: { isError: true, content: [{ text: expect.stringContaining('can only read') }] } });
 	});
 	it('lists every tool without its code', async () => {
 		const r = (await handleRpc({ jsonrpc: '2.0', id: 4, method: 'tools/list' }, ctx)) as { result: { tools: object[] } };
@@ -58,7 +65,7 @@ describe('the tools', () => {
 	it('dates a session by the day it was at home, not in UTC', async () => {
 		const late = EVENTS.map((e) => ({ ...e, data: { ...e.data, at: '2026-08-22T01:00:00.000Z' } })) as LedgerEvent[];
 		const ask = async (name: string, tz: string) =>
-			payload(await handleRpc({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: { exercise: 'Back Squat' } } }, { events: async () => late, now: NOW, tz }));
+			payload(await handleRpc({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: { exercise: 'Back Squat' } } }, { ...ctx, events: async () => late, tz }));
 		expect((await ask('recent_sessions', 'America/New_York'))[0].date).toBe('Fri, Aug 21');
 		expect((await ask('exercise_history', 'America/New_York')).sessions[0].date).toBe('Fri, Aug 21');
 		expect((await ask('recent_sessions', 'UTC'))[0].date).toBe('Sat, Aug 22');
@@ -116,6 +123,6 @@ describe('the tools', () => {
 		for (const t of TOOLS) expect(await callOn([], t.name)).toHaveProperty('result.content');
 	});
 	it('refuses a tool it does not have', async () => {
-		expect(await call('log_set')).toMatchObject({ error: { code: -32602 } });
+		expect(await call('log_everything')).toMatchObject({ error: { code: -32602 } });
 	});
 });

@@ -8,10 +8,16 @@
 <div class="consent">
 	<div class="stack">
 		<h1 class="wordmark">LEDGER</h1>
-		<p class="ask"><strong>{data.name}</strong> wants to read your training ledger: your sessions, sets, plan and settings.</p>
-		<Note size="sm" tone="stone">It will send you back to {data.host}. It cannot log, change or remove anything.</Note>
+		<p class="ask"><strong>{data.name}</strong> wants to use your training ledger: your sessions, sets, plan and settings.</p>
+		{#if data.mayWrite}
+			<Note size="sm" tone="ink">Read and change lets it log, correct and remove workouts, and set your programme, practices, goals and rest. Read only lets it look.</Note>
+		{:else}
+			<Note size="sm" tone="ink">It cannot log, change or remove anything.</Note>
+		{/if}
+		<Note size="sm" tone="stone">It will send you back to {data.host}.</Note>
 		<form method="POST" class="act">
-			<Primary type="submit" name="decision" value="allow">Allow</Primary>
+			{#if data.mayWrite}<Primary type="submit" name="decision" value="write">Read and change</Primary>{/if}
+			<Primary type="submit" name="decision" value="read" tone={data.mayWrite ? 'white' : 'volt'}>Read only</Primary>
 			<Primary type="submit" name="decision" value="deny" tone="white">Don't allow</Primary>
 		</form>
 	</div>

@@ -1,34 +1,13 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { tryCommand } from '$lib/server/ledger';
 import { requireUid } from '$lib/server/auth';
+import { backdated, stampDiscipline, stampRounds } from '$lib/server/stamp';
 import type { AfterEntry } from '$lib/domain/commands';
 import { parseMeasure } from '$lib/domain/measure';
-import { parseWorkout, type Workout } from '$lib/domain/events';
-import { disciplineOf, levelsOf } from '$lib/domain/plan';
-import { SHIPPED_PLANS } from '$lib/domain/plans';
+import { parseWorkout } from '$lib/domain/events';
 import type { Actions } from './$types';
 
-/** what a routine IS, from the whole programme — so the discipline is stamped at the edge whatever this person switched */
-function stampDiscipline(planId: string, routine: string) {
-	const plan = SHIPPED_PLANS.find((p) => p.id === planId);
-	// a page left open since before a routine was retired still offers it: there is nothing to walk
-	return plan?.routineInfo[routine]?.retired ? undefined : disciplineOf(plan, routine);
-}
-/** a circuit's rounds, one of its levels — Level I when none was posted; straight sets take none */
-function stampRounds(plan: string, w: Workout): Workout | null {
-	const levels = levelsOf(SHIPPED_PLANS.find((p) => p.id === plan), w.routine);
-	if (!levels) return w.rounds === undefined ? w : null;
-	if (w.rounds === undefined) return { ...w, rounds: levels[0] };
-	return levels.includes(w.rounds) ? w : null;
-}
-
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const DAY = 86_400_000;
-/** A backdated time as stored: ISO, within the fortnight the sheet can reach and not ahead of now by more than a clock's drift; null otherwise. */
-function backdated(raw: FormDataEntryValue | null, now = Date.now()): string | null {
-	const t = typeof raw === 'string' ? Date.parse(raw) : NaN;
-	return Number.isFinite(t) && t <= now + 2 * 60_000 && t >= now - 14 * DAY ? new Date(t).toISOString() : null;
-}
 
 export const actions: Actions = {
 	/** start a live session: the id, the timestamp and the discipline are stamped here at the edge, then the floor */

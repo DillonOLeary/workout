@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ACCESS_TTL_MS, CODE_TTL_MS, bearerUid, challengeOf, checkAuthorize, exchange, register, seal, unseal, type Code } from './oauth';
+import { ACCESS_TTL_MS, CODE_TTL_MS, READ, WRITE, bearerGrant, challengeOf, checkAuthorize, exchange, register, seal, unseal, type Code } from './oauth';
 
 vi.mock('$env/dynamic/private', () => ({ env: { LEDGER_PEPPER: 'test-pepper' } }));
 
@@ -48,6 +48,13 @@ describe('the consent page request', () => {
 		const req = checkAuthorize(query());
 		expect('error' in req).toBe(false);
 	});
+	it('offers writing unless the app asked only to read', () => {
+		const mayWrite = (scope?: string) => {
+			const req = checkAuthorize(query(scope === undefined ? {} : { scope }));
+			return 'error' in req ? null : req.mayWrite;
+		};
+		expect([undefined, '', `${READ} ${WRITE}`, READ].map(mayWrite)).toEqual([true, true, true, false]);
+	});
 	it('is refused for another redirect, an unknown client or no PKCE', () => {
 		expect('error' in checkAuthorize(query({ redirect_uri: 'https://claude.ai/elsewhere' }))).toBe(true);
 		expect('error' in checkAuthorize(query({ client_id: 'nope' }))).toBe(true);
@@ -60,11 +67,23 @@ describe('the token endpoint', () => {
 		const id = client();
 		const out = exchange({ grant_type: 'authorization_code', client_id: id, code: code(id), redirect_uri: CALLBACK, code_verifier: VERIFIER }, NOW);
 		if ('error' in out) throw new Error(out.error);
-		expect(bearerUid(`Bearer ${out.access_token}`, NOW)).toBe('u-0123456789');
-		expect(bearerUid(`Bearer ${out.access_token}`, NOW + ACCESS_TTL_MS)).toBeNull();
+		expect(bearerGrant(`Bearer ${out.access_token}`, NOW)).toEqual({ uid: 'u-0123456789', write: false });
+		expect(bearerGrant(`Bearer ${out.access_token}`, NOW + ACCESS_TTL_MS)).toBeNull();
 		const again = exchange({ grant_type: 'refresh_token', client_id: id, refresh_token: out.refresh_token }, NOW + ACCESS_TTL_MS);
 		if ('error' in again) throw new Error(again.error);
-		expect(bearerUid(`Bearer ${again.access_token}`, NOW + ACCESS_TTL_MS)).toBe('u-0123456789');
+		expect(bearerGrant(`Bearer ${again.access_token}`, NOW + ACCESS_TTL_MS)).toEqual({ uid: 'u-0123456789', write: false });
+	});
+	it('writes only when the person allowed it, and a refresh neither gains nor loses it', () => {
+		const id = client();
+		const swap = (over: Partial<Code>) => {
+			const out = exchange({ grant_type: 'authorization_code', client_id: id, code: code(id, over), redirect_uri: CALLBACK, code_verifier: VERIFIER }, NOW);
+			if ('error' in out) throw new Error(out.error);
+			const next = exchange({ grant_type: 'refresh_token', client_id: id, refresh_token: out.refresh_token }, NOW);
+			if ('error' in next) throw new Error(next.error);
+			return [out, next].map((t) => [t.scope, bearerGrant(`Bearer ${t.access_token}`, NOW)?.write]);
+		};
+		expect(swap({ write: true })).toEqual([[`${READ} ${WRITE}`, true], [`${READ} ${WRITE}`, true]]);
+		expect(swap({})).toEqual([[READ, false], [READ, false]]);
 	});
 	it('refuses a wrong verifier, another redirect, another client or a stale code', () => {
 		const id = client();
