@@ -1,6 +1,6 @@
 import { IllegalStateError, ValidationError } from '@event-driven-io/emmett';
 import { describe, expect, it } from 'vitest';
-import type { LedgerCommand } from './commands';
+import { SESSION_CLOSED, type LedgerCommand } from './commands';
 import { currentState, decide, evolve, initialState, latestSessionOf } from './decider';
 import type { LedgerEvent } from './events';
 import type { Measure } from './measure';
@@ -33,8 +33,26 @@ describe('decide — sessions', () => {
 		for (const rounds of [0, 2.5])
 			expect(() => decide({ type: 'StartSession', data: { session: 's1', plan: 'p', discipline: 'bodyweight', routine: 'invicta', rounds, at: AT } }, initialState())).toThrow(ValidationError);
 	});
-	it('refuses an entry with no session in progress', () => {
-		expect(() => decide(set(), initialState())).toThrow(IllegalStateError);
+	it('refuses an entry for a session it does not know, or that was removed', () => {
+		expect(() => decide(set(), initialState())).toThrow(SESSION_CLOSED);
+		expect(() => decide(set(), evolve(open(), { type: 'SessionRemoved', data: { session: 's1', at: AT } }))).toThrow(SESSION_CLOSED);
+	});
+	it('remembers what landed in each session, whichever it was last', () => {
+		const other: LedgerEvent = { type: 'SessionStarted', data: { session: 's2', plan: 'p', discipline: 'lift', routine: 'B', at: AT, mode: 'after' } };
+		const one = evolve(open(), decide(set(), open())[0]);
+		const two = evolve(evolve(one, other), { type: 'EntryLogged', data: { session: 's2', item: 'Goblet Squat', index: 7, at: AT, measure: { of: 'reps', reps: 5 } } });
+		expect(decide(set(), two)).toEqual([]); // s1 is still open, and still has its first set
+		const back = evolve(two, decide(log({ of: 'reps', reps: 9 }, { index: 2 }), two)[0]);
+		expect(decide(set(), back)).toEqual([]);
+		expect(decide({ type: 'CorrectEntry', data: { session: 's2', item: 'Goblet Squat', index: 7, at: AT, measure: { of: 'reps', reps: 6 } } }, back)).toHaveLength(1);
+	});
+	it('takes a set that arrives after its session was finished, until another begins', () => {
+		const finished = evolve(open(), { type: 'SessionFinished', data: { session: 's1', at: AT } });
+		const [late] = decide(set(), finished);
+		expect(late).toMatchObject({ type: 'EntryLogged', data: { session: 's1' } });
+		expect(evolve(finished, late).activeSession).toBeNull();
+		const next = evolve(finished, { type: 'SessionStarted', data: { session: 's2', plan: 'p', discipline: 'lift', routine: 'B', at: AT, mode: 'live' } });
+		expect(() => decide(set(), next)).toThrow(SESSION_CLOSED);
 	});
 	it('finishes the session in progress by id alone', () => {
 		expect(decide({ type: 'FinishSession', data: { at: AT } }, open())).toEqual([
@@ -196,7 +214,6 @@ describe('decide — CorrectEntry: freedom inside the latest session, immutabili
 		expect(() => decide(correct('nope'), withSet)).toThrow(IllegalStateError);
 	});
 	it('keeps what the set measured — the numbers change, the variant never does', () => {
-		expect(withSet.logged.s1['Goblet Squat#1']).toBe('load');
 		expect(() => decide(correct('s1', 1, { of: 'hold', seconds: 20 }), withSet)).toThrow('A correction keeps what the set measured.');
 		expect(() => decide(correct('s1', 1, { of: 'reps', reps: 8 }), withSet)).toThrow(IllegalStateError);
 		expect(decide(correct('s1', 1, { of: 'load', load: 30, reps: 12 }), withSet)).toHaveLength(1);

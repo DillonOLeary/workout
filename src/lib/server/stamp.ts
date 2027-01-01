@@ -25,6 +25,16 @@ export function stampRounds(plan: string, w: Workout): Workout | null {
 	return levels.includes(w.rounds) ? w : null;
 }
 
+/** What a session says it was: the programme, the discipline, the routine and a circuit's rounds. */
+export type Stamped = { plan: string; discipline: Discipline } & Workout;
+/** A routine asked for, stamped as the session will carry it — or the sentence that says why it can't be. Every way in goes through here. */
+export function stampWorkout(plan: string, asked: Workout): Stamped | string {
+	const discipline = stampDiscipline(plan, asked.routine);
+	if (!discipline) return 'That routine is not on this plan.';
+	const workout = stampRounds(plan, asked);
+	return workout ? { plan, discipline, ...workout } : 'That level is not on this routine.';
+}
+
 const DAY = 86_400_000;
 /** A backdated time as stored: ISO, within the fortnight a past session can be logged in and not ahead of now by more than a clock's drift; null otherwise. */
 export function backdated(raw: FormDataEntryValue | null, now = Date.now()): string | null {

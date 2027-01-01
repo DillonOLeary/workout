@@ -10,6 +10,12 @@ export function fmtDate(at: string | number, tz: Zone): string {
 	return new Date(at).toLocaleDateString('en-US', { timeZone: tz, weekday: 'short', month: 'short', day: 'numeric' });
 }
 
+/** "Sun 23" — the day at the top of Today */
+export function fmtDay(at: string | number, tz: Zone): string {
+	const part = (o: Intl.DateTimeFormatOptions) => new Date(at).toLocaleDateString('en-US', { timeZone: tz, ...o });
+	return `${part({ weekday: 'short' })} ${part({ day: 'numeric' })}`;
+}
+
 /** "Aug 23" — without the weekday */
 export function fmtShort(at: string | number, tz: Zone): string {
 	return new Date(at).toLocaleDateString('en-US', { timeZone: tz, month: 'short', day: 'numeric' });

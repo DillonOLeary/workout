@@ -1,10 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SESSION_CLOSED } from '$lib/domain/commands';
 import type { Entry } from '$lib/domain/steps';
 
-// the two SvelteKit runtime imports, stood in for: the action result is plain JSON here, and a resync is a call we count
+// SvelteKit's one runtime import, stood in for: the action result is plain JSON here
 vi.mock('$app/forms', () => ({ deserialize: (text: string) => JSON.parse(text) }));
-const invalidateAll = vi.fn(async () => {});
-vi.mock('$app/navigation', () => ({ invalidateAll: () => invalidateAll() }));
 
 const { EntryQueue, unsentFor } = await import('./entry-queue.svelte');
 
@@ -26,7 +25,6 @@ function server(...results: Result[]) {
 
 beforeEach(() => {
 	posted.length = 0;
-	invalidateAll.mockClear();
 });
 afterEach(() => {
 	vi.unstubAllGlobals();
@@ -179,12 +177,14 @@ describe('EntryQueue — the floor’s optimistic writes', () => {
 		expect(unsentFor('s1')).toBe(0);
 	});
 
-	it('empties itself and resyncs when the session was finished elsewhere', async () => {
-		server({ type: 'failure', data: { message: 'No session in progress — start one from Today.' } });
+	it('keeps and shows what a closed session refused, until it is let go', async () => {
+		server({ type: 'failure', data: { message: SESSION_CLOSED } });
 		const q = new EntryQueue('s1');
 		q.push('log', set, measure);
 		await q.drain();
+		expect(q.items.map((p) => p.status)).toEqual(['failed']);
+		expect([q.closed, q.error]).toEqual([true, SESSION_CLOSED]);
+		q.discard();
 		expect(q.items).toEqual([]);
-		expect(invalidateAll).toHaveBeenCalledTimes(1);
 	});
 });

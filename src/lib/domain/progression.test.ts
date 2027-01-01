@@ -6,6 +6,7 @@ import {
 	atCeiling,
 	anySetEarned,
 	bumpCount,
+	bumpHeld,
 	bumpLoad,
 	bumpMiles,
 	daysUntilReentry,
@@ -344,5 +345,13 @@ describe('bumpMiles — a distance is there or it is not', () => {
 		expect(bumpMiles(3.11, 32, -1)).toBe(3.01);
 		expect(bumpMiles(0.1, 32, -1)).toBeUndefined();
 		expect(bumpMiles(100, 600, 1)).toBe(100);
+	});
+});
+
+describe('bumpHeld — seconds that were done, whatever the plan asked', () => {
+	it('moves by the exercise’s own step, past its range, never under a second', () => {
+		expect(bumpHeld(plank, plank.hi, 1)).toBe(plank.hi + 5);
+		expect(bumpHeld(undefined, 3, -1)).toBe(1);
+		expect(bumpHeld(undefined, 600, 1)).toBe(600);
 	});
 });

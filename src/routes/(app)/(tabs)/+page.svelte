@@ -7,7 +7,7 @@
 	import { Caption, Card, Cell, Note, Primary, Row, Title } from '$lib/ui';
 	import { deviceZone } from '$lib/zone';
 	import { dayOf } from '$lib/domain/day';
-	import { dayMarks, groupLabel, dealCaption, disciplineLabel, levelName, weekLine } from '$lib/domain/labels';
+	import { dayMarks, groupLabel, dealCaption, disciplineLabel, fmtDay, levelName, weekLine } from '$lib/domain/labels';
 	import { classKeys, cycleDisciplines, disciplineOf, levelsOf, routineKeys, routineTitle, type Discipline } from '$lib/domain/plan';
 	import { projectSessions, sessionEntries, sessionSummaryOf, weekStrip, type DayCell } from '$lib/domain/projections';
 	import { dealByGroup, queue, roundsFor, tuckedAway, weekProgress, weekTally } from '$lib/domain/week';
@@ -16,9 +16,10 @@
 
 	let { data, form }: PageProps = $props();
 	const now = Date.now();
-	const tz = deviceZone();
+	// svelte-ignore state_referenced_locally
+	const tz = deviceZone(data.tz);
 
-	let plan = $derived(data.plans.find((p) => p.id === data.activePlanId) ?? data.plans[0]);
+	let plan = $derived(data.plan);
 	let session = $derived(data.activeSession);
 	let strip = $derived(weekStrip(data.events, now, tz));
 	let tally = $derived(weekTally(data.events, plan, now, tz));
@@ -146,11 +147,10 @@
 		return c ? ` Counts toward ${c.title} · ${weekLine(progressOf(c.id).done, progressOf(c.id).target)}.` : '';
 	});
 
-	const today = `${new Date(now).toLocaleDateString('en-US', { weekday: 'short' })} ${new Date(now).getDate()}`;
 </script>
 
 <div class="head" bind:this={headEl}>
-	<Caption>Today · {today}</Caption>
+	<Caption>Today · {fmtDay(now, tz)}</Caption>
 	<Note size="sm" onclick={() => goto('/ledger')}>{weekLine(tally.done, tally.asked)} ›</Note>
 </div>
 <div class="strip" role="list" aria-label="The last seven days">

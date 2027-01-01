@@ -21,6 +21,11 @@ export type CorrectEntry = Command<
 	{ session: string; item: string; index: number; at: string; measure: Measure }
 >;
 
+/** What an entry is told when its session no longer takes any: it was removed, or another has begun since. */
+export const SESSION_CLOSED = 'That workout is closed, so nothing more can be logged in it.';
+/** What a finish is told when nothing is open. */
+export const NOTHING_OPEN = 'No session in progress.';
+
 /** What any entry is made of: an identity and a measure. */
 export type AfterEntry = { item: string; index: number; measure: Measure };
 

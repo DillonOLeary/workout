@@ -818,7 +818,7 @@ src/lib/
 ├─ server/        db.ts (the connection string, plain SQL), eventStore.ts (a pg client per request), ledger.ts, auth.ts (the cookies), passkeys.ts, uid.ts, oauth.ts + mcp.ts (the MCP endpoint), csrf.ts
 ├─ passkey.ts     a ceremony from the browser's side: challenge, prompt, check — the WebAuthn library loads only when one runs
 ├─ ui/            the kit — twelve parts, props only, no domain imports: Caption, Title, Note, Card, Primary, Row, Stepper, Switch, Cell, SetTable, Sheet, Slot
-├─ floor/         bell, wake-lock, entry-queue, countdown — the floor's machinery, no markup
+├─ floor/         walk (the session being walked), entry-queue, countdown, bell, wake-lock, skips — the machinery, no markup; Ring, Dials, Receipt — the pieces only the floor draws
 └─ design/        tokens/*.css, rig.ts (rig v2 — the figures as a 3D body), stage.ts (one figure on a clock: the Slot's and the lab's)
 
 tools/glyphs/     bake.mjs snapshots every figure's key and start pose to glyph-frames.json; --check proves the snapshot is what the rig draws
@@ -875,9 +875,9 @@ Things to notice:
   (SvelteKit enforces this — importing them from a component is a build error).
   Your DB password cannot leak into the client bundle.
 - **Layout data merges down.** The `(app)` layout loads `{ uid, programmes,
-  plans, events, activePlanId, practicesOn, goals, rest, activeSession, latestSession }` once;
-  every child page receives it as `data` and picks its plan with
-  `data.plans.find((p) => p.id === data.activePlanId)`.
+  plans, plan, tz, events, practicesOn, goals, rest, activeSession, latestSession }` once;
+  every child page receives it as `data`; `plan` is the one of `plans` the week
+  runs on.
 - **Form actions are the only mutations** but one: `/passkey` (above). No API routes, no fetch handlers (the MCP endpoint below sends the same commands) —
   `<form method="POST" action="?/start">` works with JS disabled, and
   `use:enhance` upgrades it to a fetch that re-runs `load` and updates `data`
@@ -936,7 +936,8 @@ logged here shows on an open phone only once it reloads. Whichever of the two lo
 set first wins.
 
 A screen passes the domain its device's zone (`deviceZone` in
-[zone.ts](src/lib/zone.ts)). Here there is no device, and a Worker's clock is UTC,
+[zone.ts](src/lib/zone.ts)). It is drawn on the server first, so the phone leaves
+its zone in a cookie (`tz`); without it, every evening's first paint said tomorrow. Here there is no device, and a Worker's clock is UTC,
 where a 9 pm lift in New York is already tomorrow: the date came out wrong, and
 yoga and a stretch on one evening fell on two days, so the week counted a
 stretch nobody did. So the route passes `HOME_TZ`. One zone serves every ledger
@@ -972,7 +973,7 @@ nothing to forge.
 
 | Rune / feature | Where to look |
 |---|---|
-| `$state` | `stepI`, `weight`, `reps` on the gym floor — plain variables, deeply reactive; the Ledger's `edit[]` is an array of objects, and mutating `edit[k].count` inside it is enough |
+| `$state` | `stepI`, `weight`, `reps` in the floor's `Walk` — class fields, deeply reactive; the Ledger's `edit[]` is an array of objects, and mutating `edit[k].count` inside it is enough |
 | `$derived` | everything computed from `data.events`; change the stream, the screen recomputes |
 | `$derived.by` | a derivation that needs a block: the Ledger's `months` (sessions and week changes interleaved by time, folded by month), Plan's `practices`, Today's `entries` for the Log-after sheet, the floor's `rows` |
 | `$props` | every component; typed destructuring `let { data, form }: PageProps = $props()` |
@@ -981,7 +982,7 @@ nothing to forge.
 | `Snippet` / `{@render children()}` | every part of the kit that holds content — `Card`, `Primary`, `Row`, `Sheet`, `Note` — is Svelte's children |
 | page-local `{#snippet name(args)}` | `Row`'s `inner` snippet renders the same label and right side whether the row is a link, a button or plain text; `SetTable` takes a `fixing` snippet as a prop, so the floor decides what an editing row shows |
 | `{@const}` | inside an `{#each}`: `{@const expanded = open === p.id}` on Plan, `{@const latest = s.id === data.latestSession}` in the Ledger — a value computed once per item |
-| `<svelte:window onkeydown>` | gym floor keyboard: ↑↓ the number, ← → step, Enter the primary, Esc cancels a fix. `Sheet` listens for Esc too, and the Ledger's `<svelte:window onclick>` disarms the two-tap Remove |
+| `<svelte:window onkeydown>` | gym floor keyboard: ↑↓ the number, ← → step, Enter the primary, Esc cancels a fix. Enter is left alone while a button has focus, or it would press that and the primary both. The Ledger's `<svelte:window onclick>` disarms the two-tap Remove |
 | `class:` directive | `class:done` · `class:today` · `class:future` on a `Cell`, `class:on` on a `Switch`, `class:off` on a Plan row; `SetTable` interpolates instead — `class="row {r.state}"` |
 | `bind:this` | the floor's hidden Finish form (submitted from the primary), the Plan's goal and rest forms (submitted once the tapping stops), the tab layout's inner scroller, the Slot's canvas |
 | scoped `<style>` | every component — the design system's tokens are global, layout is local; a kit part exposes nothing but its props, so a screen never reaches into one with `:global` except to size a `Slot` |
@@ -995,6 +996,8 @@ nothing to forge.
 | `<script module>` | `SetTable` exports its `SetRow` type from a module script, so the floor can type the rows it builds |
 | a shell with a snippet | `ui/Sheet.svelte` is one shape — a scrim, a header with ×, a body that scrolls — and the Programme and Sign-in sheets, Log-after and the floor's session map fill its `children`. Log-after also passes a `foot` snippet (declared inside the component's children, so Svelte hands it over as a prop): the summary and Log it stay pinned while the body scrolls on its own. Four exist; a sheet never opens a sheet |
 | `$effect` that returns a release | the floor's `$effect(() => (lit ? holdScreen() : undefined))` — `holdScreen` requests a screen wake lock and returns its release, so the effect's cleanup is the release; `lit` is false on the run, which is long enough to let the screen sleep and trust the bell |
+| `{@attach}` | `Sheet.svelte`'s `modal` — runs when the `<dialog>` is in the page, opens it, and returns what to do when it goes: give focus back. It is what an action (`use:`) was, as a plain function |
+| `$derived` destructured | the floor's `let { st, steps, … } = $derived(walk)` — each name follows its field on the class |
 | callback props | `onstep`, `onpill`, `onretry`, `onclose`, `onclick` — a function prop instead of an event dispatcher; the child calls it, the parent owns the state |
 | runes in a `.svelte.ts` module | [floor/entry-queue.svelte.ts](src/lib/floor/entry-queue.svelte.ts) and [floor/countdown.svelte.ts](src/lib/floor/countdown.svelte.ts) — classes with `$state` fields and getters, constructed during the page's init so the `$effect` in the countdown's constructor belongs to the page. The page reads `queue.anyFailed` and `clock.remaining` like any other state; the queue and the clock know nothing about steps, rows or buttons |
 
@@ -1170,9 +1173,22 @@ another; the patterns worth studying:
   the floor first); then
   `goto(..., { invalidateAll: true })` restores server truth. The page
   ([floor/+page.svelte](src/routes/(app)/floor/+page.svelte)) keeps only
-  what is *its* business: which step you are on, what the rows say, what
-  the button does — and what the bell writes, which it hands to the
-  `CountdownClock` as a callback.
+  the words: what the rows, the ring and the button say. Where you are and what
+  a press writes is the `Walk`'s ([floor/walk.svelte.ts](src/lib/floor/walk.svelte.ts)),
+  a class of runes with no markup, so [walk.test.ts](src/lib/floor/walk.test.ts)
+  walks a session without a browser. It keeps as `$state` only what a person
+  chose (the step, the dials, the skips) and works out the rest.
+- **A set can arrive after the finish** (2026-12-31). Sets logged in a dead spot
+  wait on the phone; since the MCP tools, the workout can be finished from
+  somewhere else meanwhile. The decider used to refuse them and the queue threw
+  them away without a word. They happened, so now the latest session takes an
+  entry after its finish exactly as it takes a correction. What still can't land
+  (the session was removed, or another has begun) stays on the table as failed,
+  and leaving says how many entries are lost before it lets go.
+- **State that grows with the history.** `evolve` runs over every event for every
+  command. It copied the map of all sessions at each set, so the work grew with
+  the square of the history: 1.6 s at a thousand sessions. The session being
+  written (`landing`) now sits apart from the rest, and the same fold takes 0.1 s.
 - **Schema evolution without migration** ([upcast.ts](src/lib/domain/upcast.ts)):
   planks became seconds-based by ADDING an optional `unit?: 'reps' | 's'`
   field to the set event of the day (it survives as `SetLoggedV1`), whose
@@ -1210,9 +1226,10 @@ another; the patterns worth studying:
   collapse their toolbars; an in-flow bar in a locked frame cannot. The
   cost: iOS Safari draws a `position: fixed` child of that scrolling `<main>`
   under the bar whatever its z-index, so a sheet's foot (Log it) sat behind
-  the tabs and the bar took the taps. `Sheet` moves its scrim to `<body>`
-  with a small action and leaves a box-less host in place for Svelte's
-  teardown; desktop Chromium never showed it.
+  the tabs and the bar took the taps. `Sheet` first
+  moved its scrim to `<body>` with a small action; now it is a modal `<dialog>`,
+  which the browser draws in a layer above everything. That also keeps Tab inside
+  the sheet and hands focus back after, which the moved scrim never did.
 
 ### The floor without a ⋯ (history — superseded by v3 below)
 

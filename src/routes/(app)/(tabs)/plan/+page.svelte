@@ -14,9 +14,10 @@
 
 	let { data, form }: PageProps = $props();
 	const now = Date.now();
-	const tz = deviceZone();
+	// svelte-ignore state_referenced_locally
+	const tz = deviceZone(data.tz);
 
-	let plan = $derived(data.plans.find((p) => p.id === data.activePlanId) ?? data.plans[0]);
+	let plan = $derived(data.plan);
 	let programme = $derived(DEFAULT_PROGRAMMES.find((p) => p.id === plan.id) ?? DEFAULT_PROGRAMMES[0]);
 
 	/** one row of the week: `target` is what it asks in all, `floor` how many of strength's are at home, `weekMinutes` the time that comes to */

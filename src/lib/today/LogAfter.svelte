@@ -11,7 +11,7 @@
 	import { measureFor, runMeasure } from '$lib/domain/measure';
 	import { CLASS_MINUTES, classKeys, disciplineOf, levelsOf, routineTitle, type Exercise, type Plan } from '$lib/domain/plan';
 	import { historyFor } from '$lib/domain/projections';
-	import { bumpCount, bumpLoad, bumpMiles, suggest } from '$lib/domain/progression';
+	import { bumpCount, bumpHeld, bumpLoad, bumpMiles, suggest } from '$lib/domain/progression';
 	import { estimateMinutes, routineExercises, sessionSteps } from '$lib/domain/steps';
 	import { roundsFor } from '$lib/domain/week';
 
@@ -76,7 +76,7 @@
 		after = true;
 	}
 	const bumpAfterCount = (ex: Exercise, x: AfterSet, dir: 1 | -1) =>
-		(x.count = ex.kind === 'hold' ? Math.max(1, Math.min(600, x.count + dir * (ex.progress.of === 'time' ? ex.progress.inc : 5))) : bumpCount(ex, x.count, dir));
+		(x.count = ex.kind === 'hold' ? bumpHeld(ex, x.count, dir) : bumpCount(ex, x.count, dir));
 	function addSet(ex: Exercise) {
 		const a = afterSets[ex.name];
 		a.sets.push({ ...(a.sets.at(-1) ?? planned(ex)[0]) });

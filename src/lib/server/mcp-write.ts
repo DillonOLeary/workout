@@ -10,7 +10,7 @@ import { BLOCKS, DEFAULT_PROGRAMMES } from '$lib/domain/plans';
 import { currentPlan, goals, planFor, projectSessions, sessionEntries } from '$lib/domain/projections';
 import { routineExercises } from '$lib/domain/steps';
 import { Refusal, dayArg, menu, plannedSets, sessionOf, settingsOf, suggestionFor, workoutOf, type WriteTool } from './mcp-tool';
-import { backdated, stampDiscipline, stampRounds } from './stamp';
+import { backdated, stampWorkout } from './stamp';
 
 // Every writing tool is a command through the decider, stamped here as a form action stamps one. A client may send a call twice, so each is
 // safe to repeat: a set carries its number, and a past workout's id is made from what it was and when.
@@ -92,10 +92,9 @@ function routineArg(plan: Plan, title: unknown): string {
 }
 /** What the session says it was, stamped as the form actions stamp it. */
 function stamped(events: LedgerEvent[], plan: Plan, routine: string) {
-	const discipline = stampDiscipline(plan.id, routine);
-	const workout = stampRounds(plan.id, workoutOf(events, plan, routine));
-	if (!discipline || !workout) throw new Refusal('That routine is not on this plan.');
-	return { plan: plan.id, discipline, ...workout };
+	const what = stampWorkout(plan.id, workoutOf(events, plan, routine));
+	if (typeof what === 'string') throw new Refusal(what);
+	return what;
 }
 const viewOf = (events: LedgerEvent[], session: string, tz: string) => {
 	const s = projectSessions(events).find((x) => x.id === session);

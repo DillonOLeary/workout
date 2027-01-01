@@ -2,6 +2,7 @@ import { fail, redirect } from '@sveltejs/kit';
 import { tryCommand } from '$lib/server/ledger';
 import { requireUid } from '$lib/server/auth';
 import { stampedAt } from '$lib/server/stamp';
+import { NOTHING_OPEN } from '$lib/domain/commands';
 import { parseMeasure } from '$lib/domain/measure';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -48,7 +49,8 @@ export const actions: Actions = {
 			type: 'FinishSession',
 			data: { at: new Date().toISOString() }
 		});
-		if (err) return fail(400, { message: err });
+		// finished from somewhere else already: that is what was asked for
+		if (err && err !== NOTHING_OPEN) return fail(400, { message: err });
 		redirect(303, '/');
 	}
 };

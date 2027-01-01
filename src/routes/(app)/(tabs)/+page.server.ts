@@ -1,7 +1,7 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { tryCommand } from '$lib/server/ledger';
 import { requireUid } from '$lib/server/auth';
-import { backdated, stampDiscipline, stampRounds } from '$lib/server/stamp';
+import { backdated, stampWorkout } from '$lib/server/stamp';
 import type { AfterEntry } from '$lib/domain/commands';
 import { parseMeasure } from '$lib/domain/measure';
 import { parseWorkout } from '$lib/domain/events';
@@ -17,13 +17,11 @@ export const actions: Actions = {
 		const posted = parseWorkout(form.get('routine'), form.get('rounds'));
 		const plan = String(form.get('plan') ?? '');
 		if (!posted || !plan) return fail(400, { message: 'Missing routine or plan.' });
-		const discipline = stampDiscipline(plan, posted.routine);
-		if (!discipline) return fail(400, { message: 'That routine is not on this plan.' });
-		const workout = stampRounds(plan, posted);
-		if (!workout) return fail(400, { message: 'That level is not on this routine.' });
+		const what = stampWorkout(plan, posted);
+		if (typeof what === 'string') return fail(400, { message: what });
 		const err = await tryCommand(uid, {
 			type: 'StartSession',
-			data: { session: crypto.randomUUID(), plan, at: new Date().toISOString(), discipline, ...workout }
+			data: { session: crypto.randomUUID(), at: new Date().toISOString(), ...what }
 		});
 		if (err) return fail(400, { message: err });
 		redirect(303, '/floor');
@@ -57,10 +55,8 @@ export const actions: Actions = {
 		const at = backdated(form.get('at'));
 		if (!plan || !posted) return fail(400, { message: 'Missing routine or plan.' });
 		if (!startAt || !at) return fail(400, { message: 'When did it happen?' });
-		const discipline = stampDiscipline(plan, posted.routine);
-		if (!discipline) return fail(400, { message: 'That routine is not on this plan.' });
-		const workout = stampRounds(plan, posted);
-		if (!workout) return fail(400, { message: 'That level is not on this routine.' });
+		const what = stampWorkout(plan, posted);
+		if (typeof what === 'string') return fail(400, { message: what });
 		// rebuilt field by field, like the floor's and the Ledger's: the stream is append-only, so nothing the form did not mean gets in
 		const entries: AfterEntry[] = [];
 		try {
@@ -76,7 +72,7 @@ export const actions: Actions = {
 		}
 		const err = await tryCommand(uid, {
 			type: 'LogAfter',
-			data: { session, plan, discipline, startAt, at, entries, ...workout }
+			data: { session, startAt, at, entries, ...what }
 		});
 		if (err) return fail(400, { message: err });
 		redirect(303, '/ledger');

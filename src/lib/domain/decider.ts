@@ -1,5 +1,5 @@
 import { IllegalStateError, ValidationError } from '@event-driven-io/emmett';
-import type { LedgerCommand } from './commands';
+import { NOTHING_OPEN, SESSION_CLOSED, type LedgerCommand } from './commands';
 import { entryKey, workoutOf, type LedgerEvent, type StoredEvent } from './events';
 import { milesOf, normaliseMeasure, validateMeasure, type Measure } from './measure';
 import { GOAL_MINUTES, GOAL_SESSIONS, PRACTICES, REST_SECONDS, allPracticesOn, goalOf, isDiscipline, isPractice, type Discipline, type Goal, type Goals, type PracticeId } from './plan';
@@ -22,9 +22,14 @@ export type LedgerState = {
 	disciplines: Record<string, Discipline>;
 	/** already removed — removing twice is a no-op */
 	removedSessions: Record<string, true>;
-	/** every entry that landed, by session then identity, and what it measured */
-	logged: Record<string, Record<string, Measure['of']>>;
+	/** the session entries last landed in, and those entries: apart from the rest, so logging a set copies one session and not the history */
+	landing: { session: string | null; entries: Entries };
+	/** every other session's */
+	logged: Record<string, Entries>;
 };
+/** What landed in a session, by identity, and what each entry measured. */
+type Entries = Record<string, Measure['of']>;
+const entriesOf = (state: LedgerState, session: string): Entries => (state.landing.session === session ? state.landing.entries : (state.logged[session] ?? {}));
 
 /** Where every stream begins. */
 export const initialState = (): LedgerState => ({
@@ -36,6 +41,7 @@ export const initialState = (): LedgerState => ({
 	started: [],
 	disciplines: {},
 	removedSessions: {},
+	landing: { session: null, entries: {} },
 	logged: {}
 });
 
@@ -53,17 +59,15 @@ function evolveOne(state: LedgerState, event: LedgerEvent): LedgerState {
 	switch (type) {
 		case 'SessionStarted': {
 			const started = [...state.started, data.session];
-			const logged = { ...state.logged, [data.session]: state.logged[data.session] ?? {} };
 			const disciplines = { ...state.disciplines, [data.session]: data.discipline };
-			return { ...state, started, disciplines, logged, activeSession: state.activeSession ?? data.session };
+			return { ...state, started, disciplines, activeSession: state.activeSession ?? data.session };
 		}
 		case 'EntryLogged': {
-			const forSession = state.logged[data.session];
-			if (!forSession) return state;
-			return {
-				...state,
-				logged: { ...state.logged, [data.session]: { ...forSession, [entryKey(data.item, data.index)]: data.measure.of } }
-			};
+			if (!state.disciplines[data.session]) return state;
+			const { landing } = state;
+			const entries = { ...entriesOf(state, data.session), [entryKey(data.item, data.index)]: data.measure.of };
+			const logged = landing.session && landing.session !== data.session ? { ...state.logged, [landing.session]: landing.entries } : state.logged;
+			return { ...state, logged, landing: { session: data.session, entries } };
 		}
 		case 'EntryCorrected':
 			return state;
@@ -116,11 +120,11 @@ export const decide = (command: LedgerCommand, state: LedgerState): LedgerEvent[
 
 		case 'LogEntry': {
 			const { session, item, index, measure } = command.data;
-			if (!state.activeSession || state.activeSession !== session)
-				throw new IllegalStateError('No session in progress — start one from Today.');
+			// the latest session takes a set after its finish, as it takes a correction: one logged in a dead spot can arrive after the workout was finished from somewhere else
+			if (session !== state.activeSession && session !== latestSessionOf(state)) throw new IllegalStateError(SESSION_CLOSED);
 			if (!item || !isInt(index) || index < 1) throw new ValidationError('Entry has no identity.');
 			checkMeasure(measure, state.disciplines[session]);
-			if (state.logged[session]?.[entryKey(item, index)]) return [];
+			if (entriesOf(state, session)[entryKey(item, index)]) return [];
 			return [{ type: 'EntryLogged', data: { ...command.data, measure: normaliseMeasure(measure) } }];
 		}
 
@@ -130,7 +134,7 @@ export const decide = (command: LedgerCommand, state: LedgerState): LedgerEvent[
 			if (session !== state.activeSession && session !== latestSessionOf(state))
 				throw new IllegalStateError('Only the latest session can be changed.');
 			if (!item || !isInt(index) || index < 1) throw new ValidationError('Entry has no identity.');
-			const was = state.logged[session]?.[entryKey(item, index)];
+			const was = entriesOf(state, session)[entryKey(item, index)];
 			if (!was) throw new IllegalStateError('Nothing logged there to correct.');
 			if (was !== measure.of) throw new IllegalStateError('A correction keeps what the set measured.');
 			checkMeasure(measure, state.disciplines[session]);
@@ -166,7 +170,7 @@ export const decide = (command: LedgerCommand, state: LedgerState): LedgerEvent[
 
 		case 'FinishSession': {
 			const s = state.activeSession;
-			if (!s) throw new IllegalStateError('No session in progress.');
+			if (!s) throw new IllegalStateError(NOTHING_OPEN);
 			return [{ type: 'SessionFinished', data: { session: s, at: command.data.at } }];
 		}
 

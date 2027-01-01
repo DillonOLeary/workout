@@ -3,6 +3,7 @@
 	import { page } from '$app/state';
 	import { onMount, type Snippet } from 'svelte';
 	import { watchOnline } from '$lib/net';
+	import { leaveZone } from '$lib/zone';
 
 	let { children }: { children: Snippet } = $props();
 
@@ -17,6 +18,7 @@
 	let mainEl = $state<HTMLElement>();
 	afterNavigate(() => mainEl?.scrollTo({ top: 0 }));
 	let online = $state(true);
+	onMount(leaveZone);
 	onMount(() => watchOnline((on) => (online = on)));
 </script>
 

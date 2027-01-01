@@ -1,5 +1,5 @@
 import { deserialize } from '$app/forms';
-import { invalidateAll } from '$app/navigation';
+import { SESSION_CLOSED } from '$lib/domain/commands';
 import type { Measure } from '$lib/domain/measure';
 import type { Entry } from '$lib/domain/steps';
 
@@ -60,6 +60,8 @@ export class EntryQueue {
 	slow = $state(false);
 	/** the last try couldn't reach the server; only a send that lands clears it, so a retry in flight doesn't flicker the strip */
 	down = $state(false);
+	/** the session takes no more entries: what is left here can't be sent, only seen and let go */
+	closed = $state(false);
 	readonly #session: string;
 	#pumping: Promise<void> | null = null;
 	#timer: ReturnType<typeof setTimeout> | undefined;
@@ -141,6 +143,12 @@ export class EntryQueue {
 		void this.#pump();
 	}
 
+	/** let go of what is left — once the person has been told it can't land */
+	discard(): void {
+		this.items = [];
+		this.#save();
+	}
+
 	/** the floor is leaving: no more timers */
 	dispose(): void {
 		clearTimeout(this.#timer);
@@ -180,7 +188,7 @@ export class EntryQueue {
 					this.down = true;
 					this.#later();
 					break;
-				} else await this.#failed(next, res.message);
+				} else this.#failed(next, res.message);
 				this.#save();
 			}
 			this.#pumping = null;
@@ -231,14 +239,8 @@ export class EntryQueue {
 		}
 	}
 
-	async #failed(p: QueuedEntry, message: string): Promise<void> {
-		if (message.includes('No session in progress')) {
-			// finished on another device — resync; the floor's load guard redirects
-			this.items = [];
-			this.#save();
-			await invalidateAll();
-			return;
-		}
+	#failed(p: QueuedEntry, message: string): void {
+		if (message === SESSION_CLOSED) this.closed = true;
 		p.status = 'failed';
 		this.error = message;
 	}

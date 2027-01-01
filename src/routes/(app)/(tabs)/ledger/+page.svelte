@@ -6,16 +6,17 @@
 	import { cellLegend, dayMarks, disciplineLabel, fmtDate, levelName, milesLabel, monthLine, paceLine, runValue, setValue, setsLine, weekChangeLine, whenLabel } from '$lib/domain/labels';
 	import { countOf, loadOf, runMeasure, type Measure } from '$lib/domain/measure';
 	import { DISCIPLINES, classKeys, disciplinesOf, levelsOf, routineTitle, type Discipline, type Exercise } from '$lib/domain/plan';
-	import { bumpCount, bumpLoad, bumpMiles } from '$lib/domain/progression';
+	import { bumpCount, bumpHeld, bumpLoad, bumpMiles } from '$lib/domain/progression';
 	import { GRID_WEEKS, monthGrid, projectSessions, sessionSummaryOf, weekChanges, type DayCell, type SessionView, type WeekChange } from '$lib/domain/projections';
 	import { weekTally } from '$lib/domain/week';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
 	const now = Date.now();
-	const tz = deviceZone();
+	// svelte-ignore state_referenced_locally
+	const tz = deviceZone(data.tz);
 
-	let plan = $derived(data.plans.find((p) => p.id === data.activePlanId) ?? data.plans[0]);
+	let plan = $derived(data.plan);
 	let grid = $derived(monthGrid(data.events, now, tz));
 	let tally = $derived(weekTally(data.events, plan, now, tz));
 	let entries = $derived(projectSessions(data.events));
@@ -91,7 +92,7 @@
 	const bumpWeight = (e: EditSet, dir: 1 | -1) => (e.weight = e.ex?.kind === 'load' ? bumpLoad(e.ex, e.weight, dir) : Math.max(0, e.weight + dir * 5));
 	const bumpReps = (e: EditSet, dir: 1 | -1) => {
 		if (e.of === 'duration') e.count = Math.max(1, Math.min(600, e.count + dir * 5));
-		else if (e.of === 'hold') e.count = Math.max(1, Math.min(600, e.count + dir * (e.ex?.kind === 'hold' && e.ex.progress.of === 'time' ? e.ex.progress.inc : 5)));
+		else if (e.of === 'hold') e.count = bumpHeld(e.ex, e.count, dir);
 		else if (e.ex && e.ex.kind !== 'hold') e.count = bumpCount(e.ex, e.count, dir);
 		else e.count = Math.max(1, Math.min(100, e.count + dir));
 	};

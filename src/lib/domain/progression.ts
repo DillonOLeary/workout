@@ -41,6 +41,11 @@ export function bumpCount(ex: Exercise, count: number, dir: 1 | -1): number {
 	return Math.min(MAX_REPS, Math.max(1, count + dir));
 }
 
+/** The ± on seconds that were held, not planned: by the exercise's own step, free of its range. */
+export function bumpHeld(ex: Exercise | undefined, seconds: number, dir: 1 | -1): number {
+	return Math.max(1, Math.min(600, seconds + dir * (ex?.progress.of === 'time' ? ex.progress.inc : 5)));
+}
+
 /** The ± on a run's distance, a tenth of a mile a tap. From none, + begins at a ten-minute mile, so few taps are left; − past the last tenth is none again. */
 export function bumpMiles(miles: number | undefined, minutes: number, dir: 1 | -1): number | undefined {
 	if (miles === undefined) return dir > 0 ? Math.min(MAX_MILES, Math.max(0.1, Math.round(minutes) / 10)) : undefined;
